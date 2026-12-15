@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#1e1b4b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PF 출석부">
+  <title>PF math 월별 클립보드 출석부</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='26' font-weight='900'%3E출석%3C/text%3E%3C/svg%3E">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+    }
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <iframe
+    id="pf-frame"
+    src="https://script.google.com/macros/s/AKfycbx_04Me2aj1PpLI8uTZc0fjFT3JZQqhHq-dCGOQsheZkCVu4FvYjxVB3z5USGfZARj3/exec"
+    title="PF math 월별 클립보드 출석부"
+    allow="clipboard-write; clipboard-read"
+    allowfullscreen>
+  </iframe>
+  <script>
+    (function () {
+      var q = window.location.search;
+      if (q && q.length > 1) {
+        var f = document.getElementById('pf-frame');
+        if (f) f.src = f.src + q;
+      }
+    })();
+  </script>
+</body>
+</html>
