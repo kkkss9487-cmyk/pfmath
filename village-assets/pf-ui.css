@@ -1,0 +1,28 @@
+/* PF 전용 창 — 원본 화면(village.html 안의 <style>)은 그대로 두고 덧붙인 부분만 */
+#pfBox{padding:8px 12px;font-size:13px}
+#pfBox .pfreq{border:2px solid var(--line);border-radius:8px;padding:8px;margin:6px 0;background:#fff8ea}
+#pfBox small,.pfm small.m{display:block;opacity:.7;overflow-wrap:anywhere}
+#pfBox input{width:100%;box-sizing:border-box;font:inherit;padding:5px 7px;margin:6px 0;border:1px solid var(--line);border-radius:6px}
+#pfModal{display:none;position:fixed;inset:0;z-index:9000;background:rgba(20,15,35,.55);align-items:center;justify-content:center;padding:14px}
+#pfModal.open{display:flex}
+.pfm{position:relative;width:min(860px,100%);max-height:88vh;overflow:auto;box-sizing:border-box;padding:18px;background:#fff8ea;color:#3b2a1f;border:3px solid var(--line);border-radius:12px;font-size:14px}
+.pfm h2{margin:0 0 12px;font-size:18px}
+.pfm .close{position:sticky;float:right;top:0;border:0;background:none;font-size:24px;cursor:pointer;color:inherit}
+.pfm label{display:block;margin:10px 0}
+.pfm label input,.pfm select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px;border:2px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+.pfm .bad{color:#b3261e}
+.pfst{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+.pfst span{display:flex;justify-content:space-between;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px}
+.pfbooth{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pfbooth span{background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px}
+.pfbooth i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.pfbooth small{display:block;opacity:.7}
+.pff{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pfm button.mini{cursor:pointer}
+.pfm button.mini.on{background:#3b2a1f;color:#fff}
+.pfitem{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);padding:9px 2px}
+.pfitem>div{flex:1 1 280px;min-width:0}
+.pfitem[data-go]{cursor:pointer}
+.pfitem .dots{display:flex;gap:3px}
+.pfitem .dots i{width:20px;height:20px;line-height:20px;border-radius:50%;text-align:center;font-style:normal;font-size:11px;background:#e2d8c6;color:#6b5a48}
+.pfitem .dots i.on{background:var(--work);color:#fff}
