@@ -297,7 +297,7 @@
 
     /* ===== 설정 ===== */
     // 제미나이 현황판 전용 Apps Script 웹앱 /exec 주소. 비워 두면 village-state.sample.json으로 데모 모드 동작.
-    var VILLAGE_API_URL = '';
+    var VILLAGE_API_URL = 'https://script.google.com/macros/s/AKfycbyXYXkjb9Jldc3N4wCqzNxvgRHTn23sjajKTCbzbQ4GTB-sArvtsp7-dZPudEqCBu1ybw/exec';
     var SAMPLE_URL = 'village-state.sample.json';
     var CLAUDE_REPO = 'kkkss9487-cmyk/pfmath';
     var POLL_MS = 60000;
@@ -520,7 +520,8 @@
       try { localStorage.setItem(LS_CACHE, JSON.stringify({ src: apiUrl() || 'demo', savedAt: lastOkAt, data: state })); } catch (e) {}
     }
 
-    function load() {
+    // fresh=true: 수동 새로고침·쓰기 직후에는 서버 45초 캐시를 건너뜀(&nocache=1)
+    function load(fresh) {
       if (loading) return Promise.resolve();
       loading = true;
       document.body.classList.add('loading');
@@ -530,7 +531,7 @@
       } else if (!getToken()) {
         p = Promise.reject(new Error('토큰이 필요합니다'));
       } else {
-        var u = apiUrl() + (apiUrl().indexOf('?') >= 0 ? '&' : '?') + 'action=state&token=' + encodeURIComponent(getToken());
+        var u = apiUrl() + (apiUrl().indexOf('?') >= 0 ? '&' : '?') + 'action=state&token=' + encodeURIComponent(getToken()) + (fresh === true ? '&nocache=1' : '');
         p = fetchJson(u);
       }
       return p.then(function (data) {
@@ -1014,7 +1015,7 @@
         render();
         renderDrawer(false);
         copyText(buildPrompt(q), '📮 ' + q.reqId + ' 등록 · 전달 프롬프트를 복사했습니다' + (isLive() ? '' : ' (데모: 저장 안 됨)'));
-        if (isLive()) setTimeout(load, 1500);
+        if (isLive()) setTimeout(function () { load(true); }, 1500);
       };
       if (!isLive()) {
         var max = 0;
@@ -1039,7 +1040,7 @@
         writeCache();
         render();
         toast(q.reqId + ' → ' + q.status + (isLive() ? '' : ' (데모: 저장 안 됨)'));
-        if (isLive()) setTimeout(load, 1500);
+        if (isLive()) setTimeout(function () { load(true); }, 1500);
       };
       if (!isLive()) return done({});
       setBusy(card, true);
@@ -1098,7 +1099,7 @@
       load();
     });
 
-    $('btnRefresh').addEventListener('click', function () { load(); });
+    $('btnRefresh').addEventListener('click', function () { load(true); });
     $('btnAll').addEventListener('click', function () { openAll('대기'); });
 
     /* ===== 시작 ===== */
