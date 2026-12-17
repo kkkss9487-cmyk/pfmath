@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "generatedAt": "2026-12-17T14:20:00+09:00",
   "summary": {
     "totalPending": 4,
@@ -181,5 +181,389 @@
       "reply": "",
       "completedAt": ""
     }
-  ]
+  ],
+  "examFactory": {
+    "summary": {
+      "total": 13,
+      "s1Made": 11,
+      "s2Ok": 9,
+      "s3TeacherOk": 6,
+      "s7GeminiOk": 4,
+      "s8ClaudeOk": 2,
+      "completed": 2,
+      "waitingExamMake": 2,
+      "waitingStudentOk": 2,
+      "waitingTeacher": 3,
+      "waitingGeminiQa": 2,
+      "waitingClaudeQa": 2,
+      "holdCount": 2
+    },
+    "booths": [
+      {
+        "id": "exam01",
+        "name": "시험지01",
+        "line": "exam",
+        "lineLabel": "시험지 제작",
+        "schedule": "새벽 00:45~05:45 (3호방)",
+        "status": "working",
+        "currentExam": "2026년도 i중학교 중간",
+        "lastMemo": "원본 스캔 정리 중",
+        "queueCount": 1
+      },
+      {
+        "id": "exam02",
+        "name": "시험지02",
+        "line": "exam",
+        "lineLabel": "시험지 제작",
+        "schedule": "오전 09:00~12:00",
+        "status": "idle",
+        "currentExam": "2026년도 h중학교 중간",
+        "lastMemo": "",
+        "queueCount": 1
+      },
+      {
+        "id": "exam03",
+        "name": "시험지03",
+        "line": "exam",
+        "lineLabel": "시험지 제작",
+        "schedule": "오후 14:00~18:00",
+        "status": "waiting",
+        "currentExam": "",
+        "lastMemo": "배정 대기",
+        "queueCount": 0
+      },
+      {
+        "id": "teacher01",
+        "name": "교사용01",
+        "line": "teacher",
+        "lineLabel": "교사용·해설지",
+        "schedule": "오전 10:00~13:00",
+        "status": "working",
+        "currentExam": "2026년도 e중학교 기말",
+        "lastMemo": "해설 3~5번 작성 중",
+        "queueCount": 1
+      },
+      {
+        "id": "teacher02",
+        "name": "교사용02",
+        "line": "teacher",
+        "lineLabel": "교사용·해설지",
+        "schedule": "저녁 19:00~22:00",
+        "status": "idle",
+        "currentExam": "2026년도 m중학교 기말",
+        "lastMemo": "해설 이미지 누락 보류",
+        "queueCount": 0
+      },
+      {
+        "id": "qa01",
+        "name": "검수01",
+        "line": "qa",
+        "lineLabel": "교차 검수",
+        "schedule": "오후 13:00~15:00",
+        "status": "waiting",
+        "currentExam": "2026년도 k중학교 기말",
+        "lastMemo": "⑦ 검수 대기 1건",
+        "queueCount": 1
+      },
+      {
+        "id": "qa02",
+        "name": "검수02",
+        "line": "qa",
+        "lineLabel": "교차 검수",
+        "schedule": "밤 21:00~23:00",
+        "status": "idle",
+        "currentExam": "2026년도 b중학교 중간",
+        "lastMemo": "검수 통과",
+        "queueCount": 0
+      }
+    ],
+    "items": [
+      {
+        "no": 1,
+        "course": "중2-1",
+        "title": "2026년도 a중학교 중간",
+        "difficulty": "중상",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false
+        ],
+        "stageKey": "need_gemini_qa",
+        "progress": 75,
+        "finalStatus": "보류",
+        "isHold": true,
+        "memo": "정답표 2번 확인 필요로 보류",
+        "claudePrompt": "[시험지 데이터화 → 클로드 / ⑧ 클로드 검수] 중2-1 2026년도 a중학교 중간 (중상)\n\n■ 요청: 문제은행 시트 1번 행 시험지의 문항·정답·해설을 교차 검수해 주세요.\n■ 확인 항목: 정답표 일치, 해설 누락, 문항 번호·배점 오류\n■ 회신: 오류 목록(문항 번호·내용) 또는 '이상 없음'을 한국어로 짧게"
+      },
+      {
+        "no": 2,
+        "course": "중2-1",
+        "title": "2026년도 b중학교 중간",
+        "difficulty": "중",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "stageKey": "need_claude_qa",
+        "progress": 88,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "제미나이 검수 통과",
+        "claudePrompt": "[시험지 데이터화 → 클로드 / ⑧ 클로드 검수] 중2-1 2026년도 b중학교 중간 (중)\n\n■ 요청: 문제은행 시트 2번 행 시험지의 문항·정답·해설을 교차 검수해 주세요.\n■ 확인 항목: 정답표 일치, 해설 누락, 문항 번호·배점 오류\n■ 회신: 오류 목록(문항 번호·내용) 또는 '이상 없음'을 한국어로 짧게"
+      },
+      {
+        "no": 3,
+        "course": "중3-1",
+        "title": "2026년도 c중학교 기말",
+        "difficulty": "상",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "stageKey": "need_claude_qa",
+        "progress": 88,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "",
+        "claudePrompt": "[시험지 데이터화 → 클로드 / ⑧ 클로드 검수] 중3-1 2026년도 c중학교 기말 (상)\n\n■ 요청: 문제은행 시트 3번 행 시험지의 문항·정답·해설을 교차 검수해 주세요.\n■ 확인 항목: 정답표 일치, 해설 누락, 문항 번호·배점 오류\n■ 회신: 오류 목록(문항 번호·내용) 또는 '이상 없음'을 한국어로 짧게"
+      },
+      {
+        "no": 4,
+        "course": "중1-2",
+        "title": "2026년도 d중학교 기말",
+        "difficulty": "중",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "stageKey": "done",
+        "progress": 100,
+        "finalStatus": "완전마감",
+        "isHold": false,
+        "memo": "완전마감",
+        "claudePrompt": ""
+      },
+      {
+        "no": 5,
+        "course": "중2-2",
+        "title": "2026년도 e중학교 기말",
+        "difficulty": "중하",
+        "stages": [
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_teacher",
+        "progress": 38,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "교사용 해설 작성 중",
+        "claudePrompt": ""
+      },
+      {
+        "no": 6,
+        "course": "중3-2",
+        "title": "2026년도 f중학교 중간",
+        "difficulty": "상",
+        "stages": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_teacher",
+        "progress": 25,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "",
+        "claudePrompt": ""
+      },
+      {
+        "no": 7,
+        "course": "중1-1",
+        "title": "2026년도 g중학교 중간",
+        "difficulty": "중",
+        "stages": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_student_ok",
+        "progress": 12,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "학생용 최종 확인 대기",
+        "claudePrompt": ""
+      },
+      {
+        "no": 8,
+        "course": "중2-2",
+        "title": "2026년도 h중학교 중간",
+        "difficulty": "중상",
+        "stages": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_student_ok",
+        "progress": 12,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "",
+        "claudePrompt": ""
+      },
+      {
+        "no": 9,
+        "course": "중3-1",
+        "title": "2026년도 i중학교 중간",
+        "difficulty": "중",
+        "stages": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_exam",
+        "progress": 0,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "원본 스캔 수신",
+        "claudePrompt": ""
+      },
+      {
+        "no": 10,
+        "course": "중1-2",
+        "title": "2026년도 j중학교 기말",
+        "difficulty": "하",
+        "stages": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_exam",
+        "progress": 0,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "",
+        "claudePrompt": ""
+      },
+      {
+        "no": 11,
+        "course": "중2-1",
+        "title": "2026년도 k중학교 기말",
+        "difficulty": "중",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false
+        ],
+        "stageKey": "need_gemini_qa",
+        "progress": 75,
+        "finalStatus": "진행중",
+        "isHold": false,
+        "memo": "⑦ 검수 대기",
+        "claudePrompt": ""
+      },
+      {
+        "no": 12,
+        "course": "중3-2",
+        "title": "2026년도 l중학교 기말",
+        "difficulty": "상",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "stageKey": "done",
+        "progress": 100,
+        "finalStatus": "완전마감",
+        "isHold": false,
+        "memo": "완전마감",
+        "claudePrompt": ""
+      },
+      {
+        "no": 13,
+        "course": "중1-1",
+        "title": "2026년도 m중학교 기말",
+        "difficulty": "중",
+        "stages": [
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false
+        ],
+        "stageKey": "need_teacher",
+        "progress": 50,
+        "finalStatus": "보류",
+        "isHold": true,
+        "memo": "해설 이미지 누락으로 보류",
+        "claudePrompt": "[시험지 데이터화 → 클로드 / ⑧ 클로드 검수] 중1-1 2026년도 m중학교 기말 (중)\n\n■ 요청: 문제은행 시트 13번 행 시험지의 문항·정답·해설을 교차 검수해 주세요.\n■ 확인 항목: 정답표 일치, 해설 누락, 문항 번호·배점 오류\n■ 회신: 오류 목록(문항 번호·내용) 또는 '이상 없음'을 한국어로 짧게"
+      }
+    ]
+  }
 }
