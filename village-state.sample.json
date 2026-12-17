@@ -1,0 +1,185 @@
+{
+  "ok": true,
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-17T14:20:00+09:00",
+  "summary": {
+    "totalPending": 4,
+    "oldestPending": {
+      "reqId": "REQ-004",
+      "toId": "mypage",
+      "toName": "시트+마이페이지 만들기",
+      "ageDays": 3,
+      "title": "마이페이지 상단 배너 색상 시안 반영"
+    }
+  },
+  "rooms": [
+    {
+      "id": "mypage",
+      "name": "시트+마이페이지 만들기",
+      "building": "마이페이지 연구소",
+      "role": "시트·마이페이지 코드·드라이브 배포",
+      "status": "waiting",
+      "statusText": "배너 시안 반영 대기, 출석부 수식 수정 대기",
+      "decisions": "에이전트 마을 v1 데이터 계약 1.0 확정",
+      "lastUpdate": "2026-12-17 14:13",
+      "pendingCount": 2
+    },
+    {
+      "id": "attendance",
+      "name": "출석부, 달력",
+      "building": "출석·달력 관제탑",
+      "role": "출석부·달력 시트 운영",
+      "status": "idle",
+      "statusText": "12월 달력 검수 완료, 대기 중",
+      "decisions": "12월 달력 시트 확정",
+      "lastUpdate": "2026-12-16 21:10",
+      "pendingCount": 0
+    },
+    {
+      "id": "designer",
+      "name": "디자이너",
+      "building": "디자인 아틀리에",
+      "role": "마이페이지·시험지 디자인 시안",
+      "status": "working",
+      "statusText": "겨울방학 특강 포스터 작업 중",
+      "decisions": "메인 컬러 인디고 유지",
+      "lastUpdate": "2026-12-17 10:40",
+      "pendingCount": 0
+    },
+    {
+      "id": "daily",
+      "name": "개인일상 DB",
+      "building": "개인일상 하우스",
+      "role": "개인일상 기록 DB 관리",
+      "status": "idle",
+      "statusText": "일상 기록 정상 동기화",
+      "decisions": "",
+      "lastUpdate": "2026-12-17 08:00",
+      "pendingCount": 0
+    },
+    {
+      "id": "qa",
+      "name": "시트 검수",
+      "building": "시트 검수소",
+      "role": "시트 수식·데이터 검수",
+      "status": "error",
+      "statusText": "긴급: 출석부 수식 오류 3건 발견",
+      "decisions": "검수 결과는 방간_요청함으로만 전달",
+      "lastUpdate": "2026-12-16 09:05",
+      "pendingCount": 0
+    },
+    {
+      "id": "exam",
+      "name": "수학 문제 분석 + 시험지만들기",
+      "building": "시험지 공장",
+      "role": "문항 분석·시험지 제작",
+      "status": "working",
+      "statusText": "기말 대비 시험지 2회차 제작 중",
+      "decisions": "난이도 상·중·하 비율 2:5:3",
+      "lastUpdate": "2026-12-17 12:30",
+      "pendingCount": 0
+    },
+    {
+      "id": "bank",
+      "name": "시험지 데이터화",
+      "building": "문제은행 창고",
+      "role": "시험지 문항 데이터화·문제은행 관리",
+      "status": "waiting",
+      "statusText": "11월 모의고사 데이터화 요청 대기",
+      "decisions": "",
+      "lastUpdate": "2026-12-15 16:40",
+      "pendingCount": 1
+    },
+    {
+      "id": "claude",
+      "name": "클로드 (PC 로컬)",
+      "building": "클로드 공방",
+      "role": "레포 프론트엔드·로컬 작업",
+      "status": "working",
+      "statusText": "에이전트 마을 village.html 제작 중",
+      "decisions": "순수 HTML/CSS + 인라인 SVG, 200KB 이하",
+      "lastUpdate": "2026-12-17 14:20",
+      "pendingCount": 1
+    }
+  ],
+  "requests": [
+    {
+      "reqId": "REQ-004",
+      "createdAt": "2026-12-14 10:20",
+      "fromId": "designer",
+      "from": "디자이너",
+      "toId": "mypage",
+      "to": "시트+마이페이지 만들기",
+      "title": "마이페이지 상단 배너 색상 시안 반영",
+      "body": "첨부한 시안 B안 색상(인디고 계열)으로 마이페이지 상단 배너를 바꿔 주세요.",
+      "status": "대기",
+      "reply": "",
+      "completedAt": ""
+    },
+    {
+      "reqId": "REQ-009",
+      "createdAt": "2026-12-15 16:40",
+      "fromId": "exam",
+      "from": "수학 문제 분석 + 시험지만들기",
+      "toId": "bank",
+      "to": "시험지 데이터화",
+      "title": "11월 모의고사 문항 데이터화",
+      "body": "11월 모의고사 30문항을 문제은행 형식으로 데이터화해 주세요.",
+      "status": "대기",
+      "reply": "",
+      "completedAt": ""
+    },
+    {
+      "reqId": "REQ-012",
+      "createdAt": "2026-12-16 09:05",
+      "fromId": "qa",
+      "from": "시트 검수",
+      "toId": "mypage",
+      "to": "시트+마이페이지 만들기",
+      "title": "출석부 시트 수식 오류 3건 수정",
+      "body": "출석부 시트 F열 누적 수식이 3개 행에서 범위를 벗어납니다. 수정 부탁드립니다.",
+      "status": "대기",
+      "reply": "",
+      "completedAt": ""
+    },
+    {
+      "reqId": "REQ-014",
+      "createdAt": "2026-12-16 20:30",
+      "fromId": "attendance",
+      "from": "출석부, 달력",
+      "toId": "qa",
+      "to": "시트 검수",
+      "title": "12월 달력 시트 검수",
+      "body": "12월 달력 시트의 휴원일·보강일 표시를 검수해 주세요.",
+      "status": "완료",
+      "reply": "검수 완료, 이상 없습니다.",
+      "completedAt": "2026-12-16 21:05"
+    },
+    {
+      "reqId": "REQ-015",
+      "createdAt": "2026-12-17 11:00",
+      "fromId": "bank",
+      "from": "시험지 데이터화",
+      "toId": "exam",
+      "to": "수학 문제 분석 + 시험지만들기",
+      "title": "문제은행 태그 체계 확인",
+      "body": "단원 태그를 교과서 목차 기준으로 맞출지 확인 부탁드립니다.",
+      "status": "보류",
+      "reply": "태그 체계 확정 후 다시 진행합니다.",
+      "completedAt": ""
+    },
+    {
+      "reqId": "REQ-016",
+      "createdAt": "2026-12-17 14:13",
+      "fromId": "mypage",
+      "from": "시트+마이페이지 만들기",
+      "toId": "claude",
+      "to": "클로드 (PC 로컬)",
+      "title": "PF 에이전트 마을 v1 프론트엔드 제작",
+      "body": "데이터 계약 1.0 기준으로 village.html과 village-state.sample.json을 제작해 주세요.",
+      "status": "대기",
+      "reply": "",
+      "completedAt": ""
+    }
+  ]
+}
