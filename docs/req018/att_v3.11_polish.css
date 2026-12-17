@@ -1,0 +1,27 @@
+    /* ===== REQ-018 v3.11 주간 출석부 폴리싱 (style 맨 끝에 추가) ===== */
+    /* 1) 반 배너: 항상 2줄 고정 — 1줄 반이름·트랙·전원출석·직전숙제 / 2줄 오늘 숙제 입력 */
+    .wk-sec-sticky { row-gap: 7px; padding: 8px 14px 9px; }
+    .wk-sec-sticky > .tb-cls-hw-box { flex: 1 1 100%; justify-content: flex-start; min-width: 0; gap: 6px; padding-top: 7px; border-top: 1px dashed #c7d2fe; }
+    .wk-sec-sticky > .tb-cls-hw-box .tb-cls-hw-inp { flex: 1 1 260px; width: auto; max-width: 460px; }
+    .wk-sec-sticky > .tb-cls-hw-box > span:first-child { margin-right: 2px; }
+    .wk-prev-hw-banner { font-size: 13px; padding: 4px 11px; line-height: 1.3; }
+    .wk-prev-hw-banner > span { color: #78350f; font-weight: 900; }
+    /* 2) 교재 토글: OFF=흰 바탕 / ON=남색 채움 + ✓ (색 + 기호 이중 표시) */
+    .tb-chip-mini { background: #ffffff; border-color: #cbd5e1; color: #334155; min-height: 32px; }
+    .tb-chip-mini:hover { background: #eef2ff; border-color: #818cf8; color: #3730a3; }
+    .tb-chip-mini.is-on { background: #4338ca; border-color: #312e81; color: #ffffff; }
+    .tb-chip-mini.is-on::before { content: '✓ '; font-weight: 900; }
+    /* 3) 칸 안 기호·메모: 인쇄용 크기(7.5px) → 화면용으로 키움 */
+    table.wk-table .att-mk { font-size: 15px; }
+    table.wk-table .att-mk-ok { font-size: 13px; }
+    table.wk-table .att-mk-mk { color: #1d4ed8; }
+    table.wk-table .att-mk-pair { gap: 2px; }
+    table.wk-table .att-mk-pair .att-mk { font-size: 14px !important; }
+    table.wk-table .att-memo-top { font-size: 10px; line-height: 1.3; padding: 0 3px; margin: 0 3px 2px; border-radius: 3px; }
+    /* 2타임 라벨 → 파란 배지 */
+    table.wk-table .att-memo-top[style*="1d4ed8"] { background: #2563eb; color: #ffffff !important; display: inline-block; padding: 0 5px; border-radius: 999px; margin-bottom: 2px; }
+    table.wk-table .att-mk-late-min { font-size: 11px; }
+    /* 4) 좌측 고정열 배지·숙제검사 버튼 */
+    table.wk-table .veh-tag { font-size: 11px; }
+    table.wk-table .abs-cnt-badge { font-size: 10.5px; padding: 1px 5px; }
+    .wk-hw-pill { font-size: 11.5px; padding: 4px 7px; min-height: 26px; }
