@@ -265,7 +265,11 @@
     .req .reply { margin-top: 6px; font-size: 13px; padding: 6px 9px; border-left: 3px solid var(--done); background: rgba(34,197,94,.08); white-space: pre-wrap; word-break: break-word; }
     .req .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .req details summary { cursor: pointer; font-size: 12.5px; color: var(--accent); margin-top: 4px; }
-    .req pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: #0b1324; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 6px 0 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .req textarea.pv { display: block; width: 100%; min-height: 0; resize: vertical; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.5; background: #0b1324; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 6px 0 0; font-family: ui-monospace, Menlo, Consolas, monospace; color: #e2e8f0; cursor: text; }
+    .req .pv-hint { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+    /* Ctrl+A 범위: 배경 지도·장식은 선택 제외, 드로어·모달·요청 카드는 선택 가능 */
+    .map-box, #map, .legend, .views, header.top, .booth .q, .card .cnt { user-select: none; -webkit-user-select: none; }
+    .drawer, .modal .box, .req, .req textarea.pv, .item, .booth { user-select: text; -webkit-user-select: text; }
     .upd { margin-top: 8px; display: grid; gap: 6px; }
     .empty { color: var(--muted); font-size: 13.5px; padding: 4px 0; }
     .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -1072,6 +1076,11 @@
       for (var i = 0; i < state.requests.length; i++) if (state.requests[i].reqId === id) return state.requests[i];
       return null;
     }
+    function previewHtml(text) {
+      var rows = Math.max(6, Math.min(18, text.split('\n').length + 1));
+      return '<textarea class="pv" readonly rows="' + rows + '" spellcheck="false" aria-label="전달 프롬프트 본문">' + esc(text) + '</textarea>' +
+        '<div class="pv-hint">칸을 누르면 전체 선택됩니다 · Ctrl+C(⌘+C)로 복사</div>';
+    }
     function reqHtml(q, hl) {
       var fromB = ROOM_BY_ID[q.fromId], toB = ROOM_BY_ID[q.toId];
       return '<div class="req' + (hl ? ' hl' : '') + '" data-req="' + esc(q.reqId) + '">' +
@@ -1086,7 +1095,7 @@
           '<button type="button" class="btn small" data-act="copy">📋 전달 프롬프트 복사</button>' +
           '<button type="button" class="btn small" data-act="toggleUpd">✏️ 상태 변경</button>' +
         '</div>' +
-        '<details><summary>프롬프트 미리보기</summary><pre>' + esc(buildPrompt(q)) + '</pre></details>' +
+        '<details><summary>프롬프트 미리보기</summary>' + previewHtml(buildPrompt(q)) + '</details>' +
         '<div class="upd" hidden>' +
           '<textarea data-f="reply" placeholder="처리 결과·회신 (선택)">' + esc(q.reply || '') + '</textarea>' +
           '<div class="acts">' +
@@ -1399,6 +1408,52 @@
     }
     $('drawer').addEventListener('click', onReqAction);
     $('board').addEventListener('click', onReqAction);
+
+    /* ===== Ctrl+A(⌘+A) 선택 범위 =====
+       입력창 밖에서 누르면: 열린 프롬프트 미리보기가 있으면 그 본문만,
+       없으면 열려 있는 모달/드로어 본문만 선택 (배경 지도 제외) */
+    var lastPreviewReq = null;
+    document.addEventListener('pointerdown', function (e) {
+      var r = e.target.closest && e.target.closest('.req');
+      lastPreviewReq = r || null;
+    }, true);
+    function isTyping(t) {
+      return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    }
+    function openContainer() {
+      if (!$('modal').hidden) return $('modal').querySelector('.box');
+      if (!$('taskModal').hidden) return $('taskModal').querySelector('.box');
+      if (drawerView) return $('drawerBody');
+      return null;
+    }
+    function selectPreview(ta) {
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, ta.value.length); } catch (e) {}
+    }
+    document.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'a') return;
+      if (isTyping(e.target)) return;            // 입력창 안에서는 브라우저 기본 동작(그 칸만 선택)
+      var box = openContainer();
+      var scope = box || (view === 'board' ? $('board') : null);
+      if (scope) {
+        var pvs = Array.prototype.filter.call(scope.querySelectorAll('details[open] textarea.pv'), function (t) { return t.offsetParent !== null; });
+        var pick = null;
+        if (lastPreviewReq && scope.contains(lastPreviewReq)) pick = lastPreviewReq.querySelector('details[open] textarea.pv');
+        if (!pick && pvs.length === 1) pick = pvs[0];
+        if (pick) { e.preventDefault(); selectPreview(pick); return; }
+      }
+      if (box) {
+        e.preventDefault();
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.selectAllChildren(box);
+      }
+    });
+    // 미리보기 칸을 누르면 바로 전체 선택 → Ctrl+C만 누르면 복사
+    document.addEventListener('focusin', function (e) {
+      if (e.target.classList && e.target.classList.contains('pv')) setTimeout(function () { selectPreview(e.target); }, 0);
+    });
 
     function onFormSubmit(e) {
       if (!e.target.classList || !e.target.classList.contains('new')) return;
