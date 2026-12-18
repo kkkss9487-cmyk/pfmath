@@ -10,6 +10,8 @@
   <meta name="apple-mobile-web-app-title" content="PF 출석부">
   <title>PF math 월별 클립보드 출석부</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='26' font-weight='900'%3E출석%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -27,23 +29,35 @@
       height: 100dvh;
       border: 0;
     }
+    #pf-loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #cbd5e1;
+      font: 600 15px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      pointer-events: none;
+      z-index: -1;
+    }
   </style>
 </head>
 <body>
+  <div id="pf-loading">불러오는 중…</div>
   <iframe
     id="pf-frame"
-    src="https://script.google.com/macros/s/AKfycbx_04Me2aj1PpLI8uTZc0fjFT3JZQqhHq-dCGOQsheZkCVu4FvYjxVB3z5USGfZARj3/exec"
+    data-src="https://script.google.com/macros/s/AKfycbx_04Me2aj1PpLI8uTZc0fjFT3JZQqhHq-dCGOQsheZkCVu4FvYjxVB3z5USGfZARj3/exec"
     title="PF math 월별 클립보드 출석부"
     allow="clipboard-write; clipboard-read"
     allowfullscreen>
   </iframe>
   <script>
     (function () {
+      // 주소창의 ?쿼리를 붙여 한 번만 로딩 (기존: 기본 주소 로딩 후 재로딩되어 2배 시간 소요)
+      var f = document.getElementById('pf-frame');
+      if (!f) return;
       var q = window.location.search;
-      if (q && q.length > 1) {
-        var f = document.getElementById('pf-frame');
-        if (f) f.src = f.src + q;
-      }
+      f.src = f.getAttribute('data-src') + (q && q.length > 1 ? q : '');
     })();
   </script>
 </body>
