@@ -1,63 +1,375 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#1e1b4b">
+  <meta name="theme-color" content="#eef1f9" id="pf-theme-color">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PF math">
   <title>PF math 통합 마이페이지</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23312e81'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='28' font-weight='900'%3EPF%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <script>
+    // 첫 화면이 그려지기 전에 지난번 낮/밤 설정을 맞춤 (밝은 화면 → 어두운 화면 깜빡임 방지)
+    (function () {
+      var t = 'light';
+      try { t = localStorage.getItem('pf.theme') === 'dark' ? 'dark' : 'light'; } catch (e) {}
+      document.documentElement.setAttribute('data-theme', t);
+      document.getElementById('pf-theme-color').setAttribute('content', t === 'dark' ? '#0b1226' : '#eef1f9');
+    })();
+  </script>
   <style>
+    :root {
+      --bg: #eef1f9; --glow1: rgba(129, 140, 248, .30); --glow2: rgba(251, 191, 36, .16);
+      --ink: #1e1b4b; --sub: #475569; --kicker: #334155;
+      --card: rgba(255, 255, 255, .88); --card-line: #e2e8f0; --shadow: 0 24px 60px rgba(30, 27, 75, .12);
+      --field: #ffffff; --field-line: #cbd5e1; --tabs: #f1f5f9;
+      --accent: #4f46e5; --go: #4338ca; --warn: #9a3412;
+      --grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cpath d='M45 37v16M37 45h16' stroke='%23a3acc2' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+    }
+    [data-theme="dark"] {
+      --bg: #0b1226; --glow1: rgba(124, 58, 237, .30); --glow2: rgba(14, 116, 144, .26);
+      --ink: #f1f5f9; --sub: #cbd5e1; --kicker: #cbd5e1;
+      --card: rgba(15, 23, 42, .86); --card-line: #334155; --shadow: 0 24px 60px rgba(0, 0, 0, .45);
+      --field: #0f172a; --field-line: #334155; --tabs: #0f172a;
+      --warn: #facc15;
+      --grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cpath d='M45 37v16M37 45h16' stroke='%23475569' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+    }
     * { box-sizing: border-box; }
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #0f172a;
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    iframe {
-      display: block;
-      width: 100%;
-      height: 100vh;
-      height: 100dvh;
-      border: 0;
+    #pf-frame {
+      position: fixed; inset: 0; z-index: 1;
+      display: block; width: 100%; height: 100vh; height: 100dvh; border: 0;
+      background: transparent;
     }
-    #pf-loading {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #cbd5e1;
-      font: 600 15px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
-      pointer-events: none;
-      z-index: -1;
+    /* 로딩 화면·즉시 로그인 화면: 실제 화면(iframe) 위에 덮어 둠 */
+    .pf-layer {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: center;
+      padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+      background:
+        radial-gradient(60% 45% at 100% 40%, var(--glow1), transparent 70%),
+        radial-gradient(55% 40% at 50% 100%, var(--glow2), transparent 70%),
+        var(--grid),
+        var(--bg);
+      opacity: 1; transition: opacity .28s ease;
     }
+    .pf-layer.is-out { opacity: 0; pointer-events: none; }
+    .pf-layer[hidden] { display: none; }
+    #pf-login { z-index: 20; overflow-y: auto; align-items: flex-start; }
+
+    /* 브랜드 스플래시 */
+    .pf-brand {
+      display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+      padding: 34px 40px; border-radius: 32px;
+      background: radial-gradient(closest-side, var(--bg) 62%, transparent);   /* 뒤 격자 무늬가 글자와 겹치지 않게 */
+    }
+    .pf-logo {
+      width: 76px; height: 76px; border-radius: 22px;
+      display: grid; place-items: center;
+      background: linear-gradient(145deg, #4f46e5, #312e81);
+      color: #fff; font-weight: 900; font-size: 32px; letter-spacing: -.5px;
+      box-shadow: 0 16px 36px rgba(67, 56, 202, .35), inset 0 1px 0 rgba(255, 255, 255, .25);
+      animation: pf-breathe 1.8s ease-in-out infinite;
+    }
+    .pf-word { font-size: 22px; font-weight: 900; color: var(--ink); letter-spacing: -.3px; }
+    .pf-word b { color: var(--accent); }
+    [data-theme="dark"] .pf-word b { color: #a5b4fc; }
+    .pf-msg { font-size: 14px; font-weight: 600; color: var(--sub); min-height: 20px; }
+    .pf-bar { width: 168px; height: 4px; border-radius: 4px; background: rgba(99, 102, 241, .16); overflow: hidden; }
+    .pf-bar i { display: block; width: 40%; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #6366f1, #f59e0b); animation: pf-slide 1.25s ease-in-out infinite; }
+    .pf-retry {
+      margin-top: 6px; padding: 10px 18px; border: 1px solid var(--card-line); border-radius: 12px;
+      background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    @keyframes pf-breathe { 50% { transform: scale(1.05); } }
+    @keyframes pf-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .pf-logo, .pf-bar i { animation: none; }
+      .pf-layer { transition: none; }
+    }
+
+    /* 즉시 로그인 카드 (실제 로그인 화면과 같은 모양) */
+    .pf-card {
+      width: 100%; max-width: 440px; margin: min(26vh, 230px) auto 24px;
+      padding: 20px 18px 22px; border-radius: 28px;
+      background: var(--card); border: 1px solid var(--card-line); box-shadow: var(--shadow);
+      -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+      color: var(--ink);
+    }
+    .pf-head { display: flex; justify-content: space-between; gap: 12px; }
+    .pf-kicker { font-size: 13px; font-weight: 800; color: var(--kicker); }
+    .pf-card h1 { margin: 8px 0 6px; font-size: 22px; font-weight: 900; letter-spacing: -.4px; }
+    .pf-desc { margin: 0 0 14px; font-size: 13px; color: var(--sub); word-break: keep-all; }
+    .pf-theme {
+      flex: none; width: 40px; height: 40px; border-radius: 50%;
+      border: 1px solid var(--card-line); background: var(--field); font-size: 18px; cursor: pointer;
+    }
+    .pf-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 14px; background: var(--tabs); border: 1px solid var(--card-line); margin-bottom: 16px; }
+    .pf-tabs button { height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+    .pf-tabs button[aria-selected="true"] { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; box-shadow: 0 6px 16px rgba(79, 70, 229, .3); }
+    .pf-card label.pf-field { display: block; font-size: 14px; font-weight: 800; margin: 0 0 14px; }
+    .pf-card input[type="text"], .pf-card input[type="password"] {
+      display: block; width: 100%; height: 42px; margin-top: 8px; padding: 0 13px;
+      border-radius: 12px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink);
+      font: inherit; font-size: 15px; font-weight: 500; outline: none;
+    }
+    .pf-card input::placeholder { color: #94a3b8; font-weight: 500; }
+    .pf-card input:focus { border-color: #818cf8; box-shadow: 0 0 0 3px rgba(129, 140, 248, .25); }
+    .pf-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+    .pf-check input { width: 15px; height: 15px; margin: 0; }
+    .pf-warn { margin: 6px 0 16px; font-size: 12px; color: var(--warn); }
+    .pf-go {
+      width: 100%; height: 44px; border: 0; border-radius: 12px; background: var(--go); color: #fff;
+      font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .pf-go[disabled] { opacity: .8; cursor: progress; }
+    .pf-note { min-height: 18px; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--sub); text-align: center; }
   </style>
 </head>
 <body>
-  <div id="pf-loading">불러오는 중…</div>
   <iframe
     id="pf-frame"
-    data-src="https://script.google.com/macros/s/AKfycbw20rkPVPgWIfAlpiipsLeT52sxdb6RwUuI2vjKwsNTA7fKDUzUs2882ryChkvPIlDPWA/exec"
     title="PF math 통합 마이페이지"
     allow="clipboard-write; clipboard-read"
     allowfullscreen>
   </iframe>
+
+  <!-- ① 브랜드 로딩 화면: 실제 화면이 그려질 때까지 보임 -->
+  <div id="pf-splash" class="pf-layer" role="status" aria-live="polite">
+    <div class="pf-brand">
+      <div class="pf-logo" aria-hidden="true">PF</div>
+      <div class="pf-word">PF <b>math</b></div>
+      <div class="pf-msg" id="pf-msg">통합 마이페이지를 준비하고 있어요</div>
+      <div class="pf-bar" aria-hidden="true"><i></i></div>
+      <button type="button" class="pf-retry" id="pf-retry" hidden>다시 불러오기</button>
+    </div>
+  </div>
+
+  <!-- ② 즉시 로그인 화면: 서버 화면이 준비되기 전부터 입력 가능 (서버에 연결 신호가 확인된 기기에서만) -->
+  <div id="pf-login" class="pf-layer" hidden>
+    <form class="pf-card" id="pf-form" autocomplete="on" novalidate>
+      <div class="pf-head">
+        <div>
+          <div class="pf-kicker">PF math 통합 학습 시스템</div>
+          <h1>🧑‍🎓 학생 로그인</h1>
+          <p class="pf-desc">학생 이름과 비밀번호로 성적·OMR·클리닉을 확인합니다</p>
+        </div>
+        <button type="button" class="pf-theme" id="pf-theme" aria-label="낮과 밤 화면 바꾸기">🌙</button>
+      </div>
+      <div class="pf-tabs" role="tablist" aria-label="로그인 유형 선택">
+        <button type="button" role="tab" aria-selected="true">🧑‍🎓 학생 로그인</button>
+        <button type="button" role="tab" aria-selected="false" id="pf-tab-teacher">👨‍🏫 선생님 로그인</button>
+      </div>
+      <label class="pf-field">학생 이름
+        <input type="text" id="pf-name" name="username" autocomplete="username" placeholder="예: 박보검, 박보영" enterkeyhint="next">
+      </label>
+      <label class="pf-field">비밀번호
+        <input type="password" id="pf-pw" name="password" autocomplete="current-password" placeholder="비밀번호 입력 (첫 로그인 시 자동 설정)" enterkeyhint="go">
+      </label>
+      <label class="pf-check"><input type="checkbox" id="pf-remember"> 내 기기 자동 기억 (개인 폰에서만 사용)</label>
+      <div class="pf-warn">※ 공용 기기에서는 체크하지 말고, 사용 후 로그아웃해 주세요.</div>
+      <button type="submit" class="pf-go" id="pf-go">학생 마이페이지 들어가기</button>
+      <div class="pf-note" id="pf-note" aria-live="polite"></div>
+    </form>
+  </div>
+
   <script>
     (function () {
-      // 주소창의 ?쿼리를 붙여 한 번만 로딩 (기존: 기본 주소 로딩 후 재로딩되어 2배 시간 소요)
-      var f = document.getElementById('pf-frame');
-      if (!f) return;
-      var q = window.location.search;
-      f.src = f.getAttribute('data-src') + (q && q.length > 1 ? q : '');
+      'use strict';
+      // ───────── 설정 ─────────
+      var GAS_URL = 'https://script.google.com/macros/s/AKfycbw20rkPVPgWIfAlpiipsLeT52sxdb6RwUuI2vjKwsNTA7fKDUzUs2882ryChkvPIlDPWA/exec';
+      // Apps Script 화면이 실제로 돌아가는 주소 (n-xxxx-0lu-script.googleusercontent.com 형태)
+      var FRAME_ORIGIN = /^https:\/\/[a-z0-9-]+[.-]script\.googleusercontent\.com$/;
+      var LEGACY_GRACE_MS = 350;    // 연결 신호가 없는 예전 서버: iframe 로딩 끝 + 이만큼 뒤 화면 공개
+      var BRIDGE_WAIT_MS = 6000;    // 연결 신호가 있던 서버인데 신호가 안 오면 이만큼 기다린 뒤 예전 방식으로 복귀
+      var AUTO_MAX_MS = 15000;      // 자동 로그인 중 로딩 화면 최대 유지 시간
+      var ACK_WAIT_MS = 4000;       // 로그인 정보를 넘긴 뒤 확인 신호 최대 대기 시간
+
+      var $ = function (id) { return document.getElementById(id); };
+      var store = {
+        get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+        set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {} }
+      };
+      var frame = $('pf-frame'), splash = $('pf-splash'), login = $('pf-login'), msg = $('pf-msg');
+      var query = location.search && location.search.length > 1 ? location.search : '';
+
+      // ───────── 첫 화면 정하기 ─────────
+      // 주소에 ?t=1 같은 값이 있으면(선생님·바로가기) 기존 흐름 그대로: 로딩 화면 → 서버 화면
+      // 쿼리가 없고, 이 기기에서 서버 연결 신호를 본 적이 있고, 자동 기억 학생이 아니면: 즉시 로그인 화면
+      var bridgeSeen = store.get('pf.bridge') === '1';
+      var remembered = store.get('pf.remember') === '1';
+      var mode = (!query && bridgeSeen && !remembered) ? 'instant' : 'splash';
+
+      var gas = { win: null, origin: '', screen: '' };   // 서버 화면 창 (연결 신호를 보낸 창)
+      var loaded = false, revealed = false, pending = null, ackTimer = 0, wantTeacher = false, themeTouched = false;
+
+      function setTheme(t, persist) {
+        t = t === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        $('pf-theme-color').setAttribute('content', t === 'dark' ? '#0b1226' : '#eef1f9');
+        $('pf-theme').textContent = t === 'dark' ? '☀️' : '🌙';
+        if (persist) store.set('pf.theme', t);
+      }
+      setTheme(document.documentElement.getAttribute('data-theme'));
+
+      function fadeOut(el) {
+        if (el.hidden || el.classList.contains('is-out')) return;
+        el.classList.add('is-out');
+        setTimeout(function () { el.hidden = true; }, 300);
+      }
+      function reveal() {          // 덮개를 걷고 실제 서버 화면을 보여 줌
+        if (revealed) return;
+        revealed = true;
+        fadeOut(splash); fadeOut(login);
+      }
+      function showSplash(text) {
+        if (text) msg.textContent = text;
+        splash.hidden = false; splash.classList.remove('is-out');
+        fadeOut(login);
+      }
+
+      // 우리 iframe 안쪽(몇 겹이든)에서 온 창인지 확인
+      function fromOurFrame(src) {
+        var w = src;
+        for (var i = 0; i < 6 && w; i++) {
+          if (w === frame.contentWindow) return true;
+          if (w === window) return false;
+          try { w = w.parent; } catch (e) { return false; }
+        }
+        return false;
+      }
+      function post(m) {
+        if (!gas.win) return false;
+        m.pf = 1;
+        try { gas.win.postMessage(m, gas.origin); return true; } catch (e) { return false; }
+      }
+
+      // ───────── 서버 화면이 보내는 신호 ─────────
+      window.addEventListener('message', function (e) {
+        var d = e.data;
+        if (!d || d.pf !== 1 || typeof d.type !== 'string') return;
+        if (!FRAME_ORIGIN.test(e.origin) || !fromOurFrame(e.source)) return;
+
+        if (d.type === 'hello') {
+          gas.win = e.source; gas.origin = e.origin;
+          store.set('pf.bridge', d.bridge ? '1' : null);       // 서버에서 bridge:0을 보내면 다음 접속부터 즉시 로그인 끔
+          if (typeof d.remembered === 'boolean') store.set('pf.remember', d.remembered ? '1' : null);
+          if (d.theme === 'dark' || d.theme === 'light') {
+            if (themeTouched) post({ type: 'theme', theme: document.documentElement.getAttribute('data-theme') });
+            else { setTheme(d.theme, true); }
+          }
+          onScreen(d.screen);
+        } else if (d.type === 'screen') {
+          onScreen(d.screen);
+        } else if (d.type === 'remember') {
+          store.set('pf.remember', d.on ? '1' : null);
+        } else if (d.type === 'theme') {
+          setTheme(d.theme, true);
+        } else if (d.type === 'ack' && pending && d.id === pending.id) {
+          clearTimeout(ackTimer);
+          pending = null;
+          reveal();                                            // 이후 안내·오류는 서버 화면이 그대로 보여 줌
+        }
+      });
+
+      function onScreen(s) {
+        gas.screen = s;
+        if (s === 'login') store.set('pf.remember', null);    // 로그인 화면이 보이면 자동 기억 상태가 아님 (로그아웃 포함)
+        if (revealed) return;
+        if (s === 'auto') {                                    // 서버가 자동 로그인 중
+          if (!pending) {
+            showSplash('자동 로그인 중이에요');
+            setTimeout(reveal, AUTO_MAX_MS);
+          }
+          return;
+        }
+        if (s === 'app') { reveal(); return; }
+        // s === 'login' : 서버 로그인 화면이 준비됨
+        if (wantTeacher) { post({ type: 'tab', role: 'teacher' }); reveal(); return; }
+        if (pending) { sendPending(); return; }
+        if (mode !== 'instant' || login.hidden) reveal();        // 즉시 로그인 화면이 아니면 바로 공개
+      }
+
+      // ───────── iframe 로딩 (주소창의 ?쿼리를 붙여 한 번만) ─────────
+      frame.addEventListener('load', function () {
+        loaded = true;
+        if (gas.win || revealed) return;
+        if (!bridgeSeen) {                                     // 예전 서버(연결 신호 없음): 로딩 끝나면 공개
+          setTimeout(function () { if (!gas.win) reveal(); }, LEGACY_GRACE_MS);
+        } else {                                               // 신호가 오던 서버인데 안 옴 → 예전 방식으로 복귀
+          setTimeout(function () {
+            if (gas.win) return;
+            store.set('pf.bridge', null);
+            if (pending) $('pf-note').textContent = '연결 방식을 바꿀게요. 한 번만 다시 입력해 주세요.';
+            reveal();
+          }, BRIDGE_WAIT_MS);
+        }
+      });
+      frame.src = GAS_URL + query;
+
+      // 네트워크가 아주 느릴 때 안내
+      setTimeout(function () { if (!revealed) msg.textContent = '조금만 더 기다려 주세요 · 인터넷 연결을 확인하고 있어요'; }, 12000);
+      setTimeout(function () { if (!revealed) $('pf-retry').hidden = false; }, 20000);
+      $('pf-retry').addEventListener('click', function () { location.reload(); });
+
+      // ───────── 즉시 로그인 화면 ─────────
+      if (mode === 'instant') {
+        login.hidden = false;
+        splash.hidden = true;
+      }
+
+      function sendPending() {
+        if (!pending || !gas.win || gas.screen !== 'login') return;
+        if (!post(pending)) return;
+        $('pf-pw').value = '';                                  // 비밀번호는 넘긴 즉시 이 화면에서 지움
+        ackTimer = setTimeout(function () {                    // 확인 신호가 없으면 서버 화면을 그대로 보여 줌
+          pending = null;
+          store.set('pf.bridge', null);
+          reveal();
+        }, ACK_WAIT_MS);
+      }
+
+      $('pf-form').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        if (pending) return;
+        var name = $('pf-name').value.trim(), pw = $('pf-pw').value;
+        if (!name || !pw) {
+          $('pf-note').textContent = '학생 이름과 비밀번호를 입력해 주세요.';
+          (name ? $('pf-pw') : $('pf-name')).focus();
+          return;
+        }
+        pending = {
+          type: 'login', role: 'student',
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+          name: name, pw: pw, remember: $('pf-remember').checked
+        };
+        $('pf-go').disabled = true;
+        $('pf-go').textContent = '들어가는 중…';
+        if (gas.win && gas.screen === 'login') sendPending();
+        else $('pf-note').textContent = '마이페이지 연결을 준비하고 있어요. 잠시만요…';
+      });
+
+      $('pf-tab-teacher').addEventListener('click', function () {
+        // 선생님 로그인은 서버 화면을 그대로 사용 (명단·권한은 서버가 관리)
+        wantTeacher = true;
+        if (gas.win && gas.screen === 'login') { post({ type: 'tab', role: 'teacher' }); reveal(); }
+        else showSplash('선생님 로그인 화면을 여는 중이에요');
+      });
+
+      $('pf-theme').addEventListener('click', function () {
+        var t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        themeTouched = true;
+        setTheme(t, true);
+        post({ type: 'theme', theme: t });
+      });
     })();
   </script>
 </body>
