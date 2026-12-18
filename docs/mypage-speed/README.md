@@ -1,3 +1,45 @@
+# 마이페이지 첫 화면 빠르게 — 2단계 (2026-12-19, 실행코드 v5.5.8 → v5.5.9)
+
+## 한눈에
+| 무엇 | 어디 | 상태 |
+|---|---|---|
+| 검은 화면 → PF math 로딩 화면 (낮/밤 기억) | `index.html` | main 반영 |
+| 즉시 로그인: 0.1초 만에 로그인 칸, 입력하는 동안 서버 준비 | `index.html` + 실행코드 연결부(`pf_bridge_snippet.html`, pf-bridge-2) | 실행코드 v5.5.9 배포 후, 기기별 두 번째 접속부터 |
+| 그림 8장(계절 배경 4 + 랭크 배지 4) → github.io 파일 | 이미 올라가 있는 `assets/mypage/v1/hero/*`, `badge/*-2.webp` 재사용 (내용 지문 동일) | 실행코드 v5.5.9 |
+| 순수 CSS 179 KB → github.io 파일 | `assets/app/pf-style-b5aa3f437a.css` | main 반영, 실행코드 v5.5.9 |
+| JS | **Apps Script 안에 그대로** (실행코드 1파일 배포 구조 유지) | — |
+
+결과: 실행코드 1,377 KB → 887 KB, 화면 HTML 1,042 KB → 555 KB. 바뀐 줄은 `var APP_HTML = …` 한 줄뿐, 서버 코드는 그대로.
+
+## 즉시 로그인 연결 방식 (pf-bridge-2)
+- 첫 화면 입력값을 기존 `inName`·`inPin`·`chkRemember`에 넣고 **기존 `doLogin()`을 그대로 실행** → 동명이인 선택, 첫 비밀번호 설정, 오류 안내, 자동 기억(`PF_AUTO_LOGIN_V3`) 모두 원래 코드가 처리
+- 화면 상태: `appBox` 보임 = 마이페이지, `btnGo` 잠김 + 자동 기억 = 자동 로그인 중, 그 밖 = 로그인 화면
+- 낮/밤은 `PF_DARK_MODE`·`pf-dark`, 마지막 이름은 `PF_LAST_STU_NAME`을 첫 화면에 맞춰 줌
+- 주소에 `?t=1`·`?mode=teacher` 등 값이 있으면 즉시 로그인 화면을 쓰지 않음 / 첫 화면의 선생님 탭은 `setLoginMode('teacher')`로 넘김
+- 신호는 `*.script.googleusercontent.com` 출처 + 우리 iframe 안쪽 창일 때만, 서버 쪽은 `kkkss9487-cmyk.github.io`에서 온 것만 받음
+
+## 끄는 법
+- 연결부 안의 `BRIDGE = 1` → `0`으로 배포: 다음 접속부터 즉시 로그인 꺼짐
+- v5.5.8로 되돌려도: 6초 안에 원래 화면으로 자동 복귀하고, 그다음 접속부터 예전 방식
+- CSS·그림 파일은 지문이 이름에 들어 있어 지우지 않고 남겨 두면 됨
+
+## 다음 버전에서 다시 만들 때
+```
+node docs/mypage-speed/pf_slim.mjs "[삭제금지] PF통합_실행코드.js" 결과.js --repo <pfmath 폴더> --css --bridge docs/mypage-speed/pf_bridge_snippet.html
+```
+- `--js` 는 쓰지 않음 (JS는 Apps Script 안에 유지)
+- 원본은 건드리지 않고, 바꾼 뒤 APP_HTML 을 실제로 실행해 **바꾼 곳 말고는 한 글자도 다르지 않은지 / 서버 코드 그대로인지 / node --check** 를 검사, 하나라도 어긋나면 결과를 만들지 않음
+- CSS에 서버 자리표시(`__INIT_MODE__`)·템플릿·비밀정보 모양이 있으면 그대로 둠
+- 새 CSS 파일이 생기면 **main에 먼저 올리고 github.io에서 열리는지 확인한 뒤** 실행코드 배포
+
+## 검수 (`test/run_real.py`, 진짜 v5.5.9 화면 코드 + 가짜 서버 함수, 헤드리스 크롬)
+`python3 run_real.py <원본.js> <결과.js> <pfmath 폴더> <index.html>` — 30개 모두 통과
+- 원본/결과 로그인 화면·밤 화면·계절 배경 **픽셀 차이 0**
+- 지금 실행코드(연결부 없음)에서도 새 index.html 정상, 가짜 신호 무시, 되돌렸을 때 자동 복귀
+- 즉시 로그인 → 진짜 `doLogin` → 마이페이지, 틀린 비밀번호 안내, 자동 기억 → 다음 접속 자동 로그인 → 로그아웃, `?t=1`, 선생님 탭, 낮/밤 맞추기, 마지막 이름 채우기
+
+---
+
 # 마이페이지 로딩 경량화 (2026-12-18)
 
 ## 무엇이 느렸나

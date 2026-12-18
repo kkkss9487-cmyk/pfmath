@@ -1,0 +1,101 @@
+<script>
+/* PF 즉시 로그인 연결부 v2 (실행코드 v5.5.8 화면 쪽, 실제 함수 연결판)
+ * - github.io/pfmath/index.html 첫 화면에서 받은 이름·비밀번호·자동 기억을 기존 doLogin() 그대로 실행
+ * - 화면 상태는 기존 요소(loginBox/appBox/btnGo)와 기존 저장값(PF_AUTO_LOGIN_V3, PF_DARK_MODE, PF_LAST_STU_NAME)으로 판단
+ * - GAS 주소로 직접 열었거나 다른 사이트 안에 넣었을 때는 아무것도 하지 않음
+ * - BRIDGE 를 0 으로 바꿔 배포하면 학생 기기의 즉시 로그인 화면이 다음 접속부터 꺼짐(비상 스위치)
+ * - 백틱·역슬래시·달러중괄호를 쓰지 않아 어떤 문자열 안에도 그대로 붙일 수 있음
+ */
+(function () {
+  'use strict';
+  var TOP = 'https://kkkss9487-cmyk.github.io';
+  var BRIDGE = 1;
+  var VERSION = 'pf-bridge-2';
+
+  var embedded = false;
+  try { embedded = window.top !== window.self; } catch (e) { embedded = true; }
+  if (!embedded) return;
+
+  function send(m) { m.pf = 1; m.v = VERSION; try { window.top.postMessage(m, TOP); } catch (e) {} }
+  function el(id) { return document.getElementById(id); }
+  function shown(x) { return !!x && getComputedStyle(x).display !== 'none'; }
+  function saved() { try { return JSON.parse(localStorage.getItem('PF_AUTO_LOGIN_V3') || 'null'); } catch (e) { return null; } }
+  function rememberedStudent() { var o = saved(); return !!(o && o.mode === 'student' && o.name); }
+  function lastName() { try { return localStorage.getItem('PF_LAST_STU_NAME') || ''; } catch (e) { return ''; } }
+  function theme() { return document.body.classList.contains('pf-dark') ? 'dark' : 'light'; }
+
+  // 첫 화면이 뜰 때 tryAutoLogin() 이 이미 doLogin(obj) 를 불러 버튼이 잠겨 있으면 '자동 로그인 중'
+  var btn0 = el('btnGo'), s0 = saved();
+  var autoBoot = !!(btn0 && btn0.disabled && s0 && s0.mode === window.MODE);
+
+  function screenNow() {
+    if (shown(el('appBox'))) return 'app';
+    var b = el('btnGo');
+    if (autoBoot && b && b.disabled) return 'auto';
+    autoBoot = false;
+    return 'login';
+  }
+
+  var last = '', lastRem = null, lastTheme = '', lastNm = null;
+  function report() {
+    var s = screenNow();
+    if (!last) {
+      last = s; lastRem = rememberedStudent(); lastTheme = theme(); lastNm = lastName();
+      send({ type: 'hello', bridge: BRIDGE, screen: s, remembered: lastRem, theme: lastTheme, lastName: lastNm });
+      return;
+    }
+    if (s !== last) { last = s; send({ type: 'screen', screen: s }); }
+    var r = rememberedStudent();
+    if (r !== lastRem) { lastRem = r; send({ type: 'remember', on: r }); }
+    var t = theme();
+    if (t !== lastTheme) { lastTheme = t; send({ type: 'theme', theme: t }); }
+    var n = lastName();
+    if (n !== lastNm) { lastNm = n; send({ type: 'name', name: n }); }
+  }
+  // 화면 전체가 아니라 상태를 정하는 요소만 지켜봄 (큰 화면이 다시 그려질 때 부담 없음)
+  function watch() {
+    report();
+    var t = 0;
+    var mo = new MutationObserver(function () { clearTimeout(t); t = setTimeout(report, 80); });
+    ['appBox', 'loginBox'].forEach(function (id) { var x = el(id); if (x) mo.observe(x, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); });
+    var b = el('btnGo'); if (b) mo.observe(b, { attributes: true, attributeFilter: ['disabled'] });
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  // ── github.io 첫 화면에서 온 요청 ──
+  window.addEventListener('message', function (e) {
+    if (e.origin !== TOP || e.source !== window.top) return;
+    var d = e.data;
+    if (!d || d.pf !== 1 || typeof d.type !== 'string') return;
+
+    if (d.type === 'login') {
+      var ok = false;
+      try {
+        if (window.MODE !== 'student' && typeof window.setLoginMode === 'function') window.setLoginMode('student');
+        var nm = el('inName'), pin = el('inPin'), cb = el('chkRemember'), b = el('btnGo');
+        if (nm && pin && b && !b.disabled && typeof window.doLogin === 'function') {
+          nm.value = String(d.name || '');
+          pin.value = String(d.pw || '');
+          if (cb) cb.checked = !!d.remember;
+          window.doLogin();            // 기존 로그인 함수 그대로 (동명이인 선택·첫 비밀번호 설정·오류 안내 포함)
+          ok = true;
+        }
+      } catch (err) { ok = false; }
+      send({ type: 'ack', id: d.id, ok: ok });
+    } else if (d.type === 'tab' && d.role === 'teacher') {
+      if (typeof window.setLoginMode === 'function') window.setLoginMode('teacher');
+    } else if (d.type === 'theme' && (d.theme === 'dark' || d.theme === 'light')) {
+      if (theme() !== d.theme) {
+        var m = el('lgMode');
+        if (m && shown(el('loginBox'))) m.click();
+        else if (typeof window.toggleDarkMode === 'function') window.toggleDarkMode();
+      }
+    }
+  });
+
+  // 첫 화면이 실제로 그려진 다음 알림
+  function start() { requestAnimationFrame(function () { requestAnimationFrame(watch); }); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>

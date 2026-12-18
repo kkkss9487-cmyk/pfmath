@@ -169,10 +169,10 @@
         <button type="button" role="tab" aria-selected="false" id="pf-tab-teacher">👨‍🏫 선생님 로그인</button>
       </div>
       <label class="pf-field">학생 이름
-        <input type="text" id="pf-name" name="username" autocomplete="username" placeholder="예: 박보검, 박보영" enterkeyhint="next">
+        <input type="text" id="pf-name" name="pf-name" autocomplete="off" placeholder="예: 박보검, 박보영" enterkeyhint="next">
       </label>
       <label class="pf-field">비밀번호
-        <input type="password" id="pf-pw" name="password" autocomplete="current-password" placeholder="비밀번호 입력 (첫 로그인 시 자동 설정)" enterkeyhint="go">
+        <input type="password" id="pf-pw" name="pf-pw" autocomplete="off" inputmode="numeric" pattern="[0-9]*" placeholder="비밀번호 입력 (첫 로그인 시 자동 설정)" enterkeyhint="go">
       </label>
       <label class="pf-check"><input type="checkbox" id="pf-remember"> 내 기기 자동 기억 (개인 폰에서만 사용)</label>
       <div class="pf-warn">※ 공용 기기에서는 체크하지 말고, 사용 후 로그아웃해 주세요.</div>
@@ -262,6 +262,7 @@
           gas.win = e.source; gas.origin = e.origin;
           store.set('pf.bridge', d.bridge ? '1' : null);       // 서버에서 bridge:0을 보내면 다음 접속부터 즉시 로그인 끔
           if (typeof d.remembered === 'boolean') store.set('pf.remember', d.remembered ? '1' : null);
+          if (typeof d.lastName === 'string') setLastName(d.lastName);
           if (d.theme === 'dark' || d.theme === 'light') {
             if (themeTouched) post({ type: 'theme', theme: document.documentElement.getAttribute('data-theme') });
             else { setTheme(d.theme, true); }
@@ -269,6 +270,8 @@
           onScreen(d.screen);
         } else if (d.type === 'screen') {
           onScreen(d.screen);
+        } else if (d.type === 'name') {
+          setLastName(d.name);
         } else if (d.type === 'remember') {
           store.set('pf.remember', d.on ? '1' : null);
         } else if (d.type === 'theme') {
@@ -321,9 +324,18 @@
       $('pf-retry').addEventListener('click', function () { location.reload(); });
 
       // ───────── 즉시 로그인 화면 ─────────
+      // 서버 화면처럼 마지막 학생 이름을 미리 채움 (서버 화면의 PF_LAST_STU_NAME 과 같은 값)
+      function setLastName(n) {
+        n = String(n || '').slice(0, 40);
+        store.set('pf.lastName', n || null);
+        var f = $('pf-name');
+        if (n && !f.value && document.activeElement !== f) f.value = n;
+      }
       if (mode === 'instant') {
         login.hidden = false;
         splash.hidden = true;
+        var ln = store.get('pf.lastName');
+        if (ln) $('pf-name').value = ln;
       }
 
       function sendPending() {
