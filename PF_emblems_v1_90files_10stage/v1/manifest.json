@@ -1,0 +1,145 @@
+{
+  "version": "v1",
+  "format": "webp",
+  "size": 512,
+  "stages": 10,
+  "background": "#0b1426",
+  "total_files": 90,
+  "emblems": {
+    "sprout": {
+      "label": "1. 첫 발걸음",
+      "files": [
+        "v1/sprout/1.webp",
+        "v1/sprout/2.webp",
+        "v1/sprout/3.webp",
+        "v1/sprout/4.webp",
+        "v1/sprout/5.webp",
+        "v1/sprout/6.webp",
+        "v1/sprout/7.webp",
+        "v1/sprout/8.webp",
+        "v1/sprout/9.webp",
+        "v1/sprout/10.webp"
+      ]
+    },
+    "phoenix": {
+      "label": "2. 꾸준함의 아이콘",
+      "files": [
+        "v1/phoenix/1.webp",
+        "v1/phoenix/2.webp",
+        "v1/phoenix/3.webp",
+        "v1/phoenix/4.webp",
+        "v1/phoenix/5.webp",
+        "v1/phoenix/6.webp",
+        "v1/phoenix/7.webp",
+        "v1/phoenix/8.webp",
+        "v1/phoenix/9.webp",
+        "v1/phoenix/10.webp"
+      ]
+    },
+    "diamond": {
+      "label": "3. 실전 마스터",
+      "files": [
+        "v1/diamond/1.webp",
+        "v1/diamond/2.webp",
+        "v1/diamond/3.webp",
+        "v1/diamond/4.webp",
+        "v1/diamond/5.webp",
+        "v1/diamond/6.webp",
+        "v1/diamond/7.webp",
+        "v1/diamond/8.webp",
+        "v1/diamond/9.webp",
+        "v1/diamond/10.webp"
+      ]
+    },
+    "rocket": {
+      "label": "4. 폭풍 성장",
+      "files": [
+        "v1/rocket/1.webp",
+        "v1/rocket/2.webp",
+        "v1/rocket/3.webp",
+        "v1/rocket/4.webp",
+        "v1/rocket/5.webp",
+        "v1/rocket/6.webp",
+        "v1/rocket/7.webp",
+        "v1/rocket/8.webp",
+        "v1/rocket/9.webp",
+        "v1/rocket/10.webp"
+      ]
+    },
+    "target": {
+      "label": "5. 단원 마스터",
+      "files": [
+        "v1/target/1.webp",
+        "v1/target/2.webp",
+        "v1/target/3.webp",
+        "v1/target/4.webp",
+        "v1/target/5.webp",
+        "v1/target/6.webp",
+        "v1/target/7.webp",
+        "v1/target/8.webp",
+        "v1/target/9.webp",
+        "v1/target/10.webp"
+      ]
+    },
+    "star": {
+      "label": "6. 반 평균 돌파",
+      "files": [
+        "v1/star/1.webp",
+        "v1/star/2.webp",
+        "v1/star/3.webp",
+        "v1/star/4.webp",
+        "v1/star/5.webp",
+        "v1/star/6.webp",
+        "v1/star/7.webp",
+        "v1/star/8.webp",
+        "v1/star/9.webp",
+        "v1/star/10.webp"
+      ]
+    },
+    "crown": {
+      "label": "7. 80점 클럽",
+      "files": [
+        "v1/crown/1.webp",
+        "v1/crown/2.webp",
+        "v1/crown/3.webp",
+        "v1/crown/4.webp",
+        "v1/crown/5.webp",
+        "v1/crown/6.webp",
+        "v1/crown/7.webp",
+        "v1/crown/8.webp",
+        "v1/crown/9.webp",
+        "v1/crown/10.webp"
+      ]
+    },
+    "perfect100": {
+      "label": "8. 객관식 퍼펙트",
+      "files": [
+        "v1/perfect100/1.webp",
+        "v1/perfect100/2.webp",
+        "v1/perfect100/3.webp",
+        "v1/perfect100/4.webp",
+        "v1/perfect100/5.webp",
+        "v1/perfect100/6.webp",
+        "v1/perfect100/7.webp",
+        "v1/perfect100/8.webp",
+        "v1/perfect100/9.webp",
+        "v1/perfect100/10.webp"
+      ]
+    },
+    "quill": {
+      "label": "9. 서술형 마스터",
+      "files": [
+        "v1/quill/1.webp",
+        "v1/quill/2.webp",
+        "v1/quill/3.webp",
+        "v1/quill/4.webp",
+        "v1/quill/5.webp",
+        "v1/quill/6.webp",
+        "v1/quill/7.webp",
+        "v1/quill/8.webp",
+        "v1/quill/9.webp",
+        "v1/quill/10.webp"
+      ]
+    }
+  }
+}
