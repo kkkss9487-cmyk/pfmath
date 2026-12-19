@@ -3005,3 +3005,65 @@ body.pf-dark .lib-pct-pill.is-100{background:rgba(16,185,129,.22);color:#6ee7b7;
 @keyframes pfPopIn { 0% { transform: scale(0.45) rotate(-8deg); opacity: 0; } 70% { transform: scale(1.08) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pf-celeb-img { animation: none; } .pf-evo-pair-card.sil-hot img { animation: none; } }
 
+/* [클로드 공방 2026-12-20] 선생님 마이페이지 반응형 보강
+   - 폴드 펼친 화면·태블릿(1024px 이하) / 세로폰(640px 이하)만 적용, PC(1025px 이상)는 바뀌지 않음
+   - 선생님 화면(.wrap.wide)·상담·이력(.crm-main-grid)에만 적용, 학생 화면(.wrap.stu-mobile)은 그대로 */
+@media (max-width: 1024px) {
+  /* 상담·이력: 달력(위) + 상세 기록(아래) 1열 세로 배치 */
+  .crm-main-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .crm-main-grid > * { min-width: 0; }
+  /* 달력 7칸: 이름 칩 때문에 칸이 넓어져 금·토요일이 잘리지 않게 */
+  .crm-main-grid div[style*="repeat(7"] { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; }
+  .crm-main-grid div[style*="repeat(7"] > * { min-width: 0; overflow: hidden; }
+  .crm-main-grid div[style*="repeat(7"] > button > * { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* 다른 2열 격자도 안쪽 표 때문에 화면 밖으로 넓어지지 않게 */
+  .wrap.wide .pro-grid > *, .wrap.wide .stu-split-grid > * { min-width: 0; }
+}
+@media (max-width: 640px) {
+  /* 전체 좌우 흔들림 방지 (clip 은 스크롤 상자를 만들지 않아 고정 바에 영향 없음) */
+  .wrap.wide { padding-left: 10px; padding-right: 10px; overflow-x: clip; }
+  .wrap.wide .card { min-width: 0; max-width: 100%; }
+
+  /* 선생님 상단 헤더: 제목·연결 뱃지 줄바꿈, 버튼 4개 한 줄 */
+  .hero.tch-hero { padding: 11px 12px !important; border-radius: 14px !important; }
+  .tch-hero .hero-top { gap: 8px; }
+  .tch-hero-brand { width: 100%; gap: 5px 7px; }
+  .tch-hero .hero-title { font-size: 15.5px !important; line-height: 1.3; word-break: keep-all; }
+  .tch-hero-wh { font-size: 10.5px; padding: 2px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tch-hero .hero-actions { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .tch-hero .hero-actions > * { min-width: 0; display: flex; }
+  .tch-hero .hero-actions .hbtn {
+    width: 100%; min-height: 36px; padding: 6px 3px; font-size: 11.5px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* 반 칩 · 메인 탭 · 학생 목록: 한 줄 가로 스와이프 */
+  .tch-course-strip, .tabs.tch-main-tabs, .wrap.wide .stu-chip-strip {
+    display: flex; flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior-x: contain;
+  }
+  .tch-course-strip::-webkit-scrollbar, .tabs.tch-main-tabs::-webkit-scrollbar, .wrap.wide .stu-chip-strip::-webkit-scrollbar { display: none; }
+  .tch-course-strip > *, .tabs.tch-main-tabs > *, .wrap.wide .stu-chip-strip > * { flex: 0 0 auto !important; white-space: nowrap; }
+  .tch-course-strip .chip, .tch-course-strip .wh-more-sel { min-height: 32px; }
+  .tabs.tch-main-tabs { gap: 6px !important; padding-bottom: 2px; }
+  .tabs.tch-main-tabs .tab { min-width: auto; min-height: 38px; padding: 8px 12px !important; }
+  .wrap.wide .stu-nav-row { gap: 6px; }
+  .wrap.wide .stu-nav-btn { flex: 0 0 auto; min-height: 34px; padding-left: 9px; padding-right: 9px; white-space: nowrap; }
+  .wrap.wide .stu-chip-strip .chip-light { min-height: 32px; }
+
+  /* 요약 숫자 카드 2×2 */
+  .wrap.wide .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .wrap.wide .kpi { min-width: 0; }
+
+  /* 넓은 표: 글자가 세로로 깨지지 않게 줄바꿈 없이 가로 스크롤 */
+  .wrap.wide .tbl-wrap, .wrap.wide .k8, .wrap.wide .trend-tbl-wrap, .wrap.wide div:has(> table) {
+    max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  .wrap.wide th, .wrap.wide td { white-space: nowrap; word-break: keep-all; }
+  /* 반 분석 시험별 2단 표(문항 오답 · 학생별 결과)는 위아래로 */
+  .wrap.wide div[style*="grid-template-columns:1fr 1.35fr"], .wrap.wide div:has(> .k8 + .k8) { grid-template-columns: minmax(0, 1fr) !important; }
+  .wrap.wide div[style*="grid-template-columns:1fr 1.35fr"] > *, .wrap.wide div:has(> .k8 + .k8) > * { min-width: 0; }
+
+  /* 버튼 터치 여백 */
+  .wrap.wide .btn-sm { min-height: 34px; }
+}
