@@ -10,7 +10,19 @@
   <meta name="apple-mobile-web-app-title" content="PF math">
   <title>PF math 통합 마이페이지</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23312e81'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='28' font-weight='900'%3EPF%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="./manifest.webmanifest" id="pf-manifest">
+  <link rel="apple-touch-icon" href="./assets/pwa/icon-192.png">
   <link rel="preconnect" href="https://script.google.com">
+  <script>
+    // 선생님 주소(?t=1)로 열었을 때 홈 화면에 추가하면 "PF math 선생님" 앱(시작 주소 ?t=1)으로 따로 설치되게 함
+    (function () {
+      try {
+        if (new URLSearchParams(location.search).get('t') === '1') {
+          document.getElementById('pf-manifest').setAttribute('href', './manifest-teacher.webmanifest');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script>
     // 첫 화면이 그려지기 전에 지난번 낮/밤 설정을 맞춤 (밝은 화면 → 어두운 화면 깜빡임 방지)
     (function () {
@@ -383,6 +395,12 @@
         post({ type: 'theme', theme: t });
       });
     })();
+  </script>
+  <script>
+    // 홈 화면 앱 설치용 최소 서비스워커 (캐시·요청 가로채기 없음)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(function () {});
+    }
   </script>
 </body>
 </html>
