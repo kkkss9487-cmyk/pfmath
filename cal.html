@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <!-- 달력 앱은 라이트·다크 모두 지원 (REQ-021): 래퍼 배경·상단바 색을 폰의 낮/밤 설정에 맞춤 → 라이트 사용자 로딩 중 검은 화면 방지 -->
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#1e1b4b">
+  <meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PF 달력">
   <title>PF 통합 학사일정 스마트 달력</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='26' font-weight='900'%3E달력%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <!-- 달력 실제 화면이 그려지는 Apps Script 주소를 미리 연결 (예전 주소는 쓰이지 않던 주소라 교체) -->
+  <link rel="preconnect" href="https://n-yu5euaxc2duhco7byhjfh6gm7ctuodglpkqkrwq-0lu-script.googleusercontent.com">
   <style>
+    :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -20,7 +24,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0f172a;
+      background: #f4f6fa;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
     iframe {
       display: block;
@@ -28,22 +34,46 @@
       height: 100vh;
       height: 100dvh;
       border: 0;
+      position: relative;
+      z-index: 1;
+      /* 폰이 다크모드일 때 로딩 중 흰 화면 번쩍임 방지 (달력 앱은 낮/밤 모두 자체 배경을 칠하므로 화면 영향 없음) */
+      color-scheme: light;
     }
     #pf-loading {
       position: fixed;
       inset: 0;
       display: flex;
+      flex-direction: column;
+      gap: 12px;
       align-items: center;
       justify-content: center;
-      color: #cbd5e1;
+      padding: 24px;
+      text-align: center;
+      color: #64748b;
       font: 600 15px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
       pointer-events: none;
-      z-index: -1;
+      z-index: 0;   /* 로딩 안내는 화면(iframe) 바로 뒤: 예전 -1은 페이지 배경에 가려 한 번도 안 보였음 */
     }
+    #pf-loading.is-done { display: none; }
+    #pf-loading i {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid rgba(37, 99, 235, .18);
+      border-top-color: #2563eb;
+      animation: pf-spin .8s linear infinite;
+    }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #0b1120; }
+      #pf-loading { color: #94a3b8; }
+      #pf-loading i { border-color: rgba(96, 165, 250, .2); border-top-color: #60a5fa; }
+    }
+    @keyframes pf-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #pf-loading i { animation-duration: 2.4s; } }
   </style>
 </head>
 <body>
-  <div id="pf-loading">불러오는 중…</div>
+  <div id="pf-loading" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="pf-loading-msg">불러오는 중…</span></div>
   <iframe
     id="pf-frame"
     data-src="https://script.google.com/macros/s/AKfycbx2CNrzjNu--wjScKOPoafADW4BJJWZVPZAFG6XUfxBpACazXdqqFJT5oh3BAZcBT6P/exec"
@@ -56,6 +86,14 @@
       // 주소창의 ?쿼리를 붙여 한 번만 로딩 (기존: 기본 주소 로딩 후 재로딩되어 2배 시간 소요)
       var f = document.getElementById('pf-frame');
       if (!f) return;
+      // 실제 화면이 다 뜨면 뒤쪽 로딩 안내를 치움 / 12초가 지나도 안 뜨면 안내 문구만 바꿈
+      var box = document.getElementById('pf-loading'), msg = document.getElementById('pf-loading-msg'), done = false;
+      f.addEventListener('load', function () {
+        try { if (f.contentWindow.location.href === 'about:blank') return; } catch (e) {}   // 빈 첫 화면은 무시
+        done = true;
+        if (box) box.className = 'is-done';
+      });
+      setTimeout(function () { if (!done && msg) msg.textContent = '조금만 더 기다려 주세요 · 인터넷 연결을 확인하고 있어요'; }, 12000);
       var q = window.location.search;
       f.src = f.getAttribute('data-src') + (q && q.length > 1 ? q : '');
     })();

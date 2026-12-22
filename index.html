@@ -13,6 +13,8 @@
   <link rel="manifest" href="./manifest.webmanifest" id="pf-manifest">
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/pwa/apple-touch-icon-v2.png">
   <link rel="preconnect" href="https://script.google.com">
+  <!-- 마이페이지 실제 화면이 그려지는 Apps Script 주소: 미리 연결해 첫 로딩을 앞당김 (주소가 바뀌어도 힌트만 무시될 뿐 동작 영향 없음) -->
+  <link rel="preconnect" href="https://n-c35lvgc7gelqe4szhjhku47f5eiri7ci3kgh3za-0lu-script.googleusercontent.com">
   <script>
     // 선생님 주소(?t=1)로 열었을 때 홈 화면에 추가하면 "PF math 선생님" 앱(시작 주소 ?t=1)으로 따로 설치되게 함
     (function () {
@@ -55,6 +57,7 @@
       background: var(--bg);
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
       -webkit-font-smoothing: antialiased;
+      -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* 아이폰 가로 전환 시 글자 자동 확대 방지 */
     }
     #pf-frame {
       position: fixed; inset: 0; z-index: 1;
@@ -65,7 +68,9 @@
     .pf-layer {
       position: fixed; inset: 0; z-index: 10;
       display: flex; align-items: center; justify-content: center;
-      padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+      padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      touch-action: manipulation;   /* 로고 주변을 빠르게 톡톡 쳐도 화면이 두 번 탭 확대되지 않게 (스크롤은 그대로) */
+      color-scheme: light;          /* 체크박스·스크롤바도 낮/밤 화면 설정을 따르게 */
       background:
         radial-gradient(60% 45% at 100% 40%, var(--glow1), transparent 70%),
         radial-gradient(55% 40% at 50% 100%, var(--glow2), transparent 70%),
@@ -73,6 +78,7 @@
         var(--bg);
       opacity: 1; transition: opacity .28s ease;
     }
+    [data-theme="dark"] .pf-layer { color-scheme: dark; }
     .pf-layer.is-out { opacity: 0; pointer-events: none; }
     .pf-layer[hidden] { display: none; }
     #pf-login { z-index: 20; overflow-y: auto; align-items: flex-start; }
@@ -104,10 +110,11 @@
     }
     .pf-wall.is-l, .pf-wall.is-r { top: 0; bottom: 0; width: 26px; }
     .pf-wall.is-t, .pf-wall.is-b { left: 0; right: 0; height: 26px; }
-    .pf-wall.is-l { left: 0;   background: radial-gradient(26px 140px at 0 var(--at, 50%), var(--spark)), linear-gradient(to right, var(--rim)); }
-    .pf-wall.is-r { right: 0;  background: radial-gradient(26px 140px at 100% var(--at, 50%), var(--spark)), linear-gradient(to left, var(--rim)); }
-    .pf-wall.is-t { top: 0;    background: radial-gradient(140px 26px at var(--at, 50%) 0, var(--spark)), linear-gradient(to bottom, var(--rim)); }
-    .pf-wall.is-b { bottom: 0; background: radial-gradient(140px 26px at var(--at, 50%) 100%, var(--spark)), linear-gradient(to top, var(--rim)); }
+    /* 벽 = 안전영역 안쪽 (아이폰 노치·홈 표시줄 밑으로 로고가 숨지 않게, 안전영역 없는 기기는 화면 끝 그대로) */
+    .pf-wall.is-l { left: 0;   left: env(safe-area-inset-left, 0px);     background: radial-gradient(26px 140px at 0 var(--at, 50%), var(--spark)), linear-gradient(to right, var(--rim)); }
+    .pf-wall.is-r { right: 0;  right: env(safe-area-inset-right, 0px);   background: radial-gradient(26px 140px at 100% var(--at, 50%), var(--spark)), linear-gradient(to left, var(--rim)); }
+    .pf-wall.is-t { top: 0;    top: env(safe-area-inset-top, 0px);       background: radial-gradient(140px 26px at var(--at, 50%) 0, var(--spark)), linear-gradient(to bottom, var(--rim)); }
+    .pf-wall.is-b { bottom: 0; bottom: env(safe-area-inset-bottom, 0px); background: radial-gradient(140px 26px at var(--at, 50%) 100%, var(--spark)), linear-gradient(to top, var(--rim)); }
     .pf-word { font-size: 22px; font-weight: 900; color: var(--ink); letter-spacing: -.3px; }
     .pf-word b { color: var(--accent); }
     [data-theme="dark"] .pf-word b { color: #a5b4fc; }
@@ -133,18 +140,27 @@
     [data-theme="dark"] .pf-bounce b { color: #a5b4fc; }
     [data-theme="dark"] .pf-bounce.is-big { color: #fde68a; background: linear-gradient(135deg, rgba(120, 53, 15, .85), rgba(146, 64, 14, .85)); border-color: #f59e0b; box-shadow: 0 8px 22px rgba(245, 158, 11, .28); }
     [data-theme="dark"] .pf-bounce.is-big b { color: #fcd34d; }
-    @media (max-width: 360px) { .pf-bounce { font-size: 12px; padding: 0 11px; } }
+    @media (max-width: 360px) {
+      .pf-bounce { font-size: 12px; padding: 0 11px; }
+      .pf-brand { padding: 30px 22px; }   /* 좁은 폰(갤럭시 폴드 겉화면 등)에서 카운터가 카드 밖으로 삐져나오지 않게 */
+    }
     .pf-retry {
-      margin-top: 6px; padding: 10px 18px; border: 1px solid var(--card-line); border-radius: 12px;
+      margin-top: 6px; padding: 10px 18px; min-height: 44px; border: 1px solid var(--card-line); border-radius: 12px;
       background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
     }
+    /* 버튼 터치감: 회색 탭 번쩍임 제거 + 누르는 순간 살짝 눌림 */
+    .pf-retry, .pf-theme, .pf-tabs button, .pf-go {
+      -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+      transition: transform .12s ease;
+    }
+    .pf-retry:active, .pf-theme:active, .pf-tabs button:active, .pf-go:not([disabled]):active { transform: scale(.97); }
     @keyframes pf-breathe { 50% { transform: scale(1.05); } }
     @keyframes pf-pop { 40% { transform: scale(1.16); } }
     @keyframes pf-pop-big { 30% { transform: scale(1.42) rotate(-4deg); } 60% { transform: scale(.94) rotate(2deg); } }
     @keyframes pf-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
     @media (prefers-reduced-motion: reduce) {
       .pf-logo, .pf-bar i, .pf-bounce.is-pop, .pf-bounce.is-big.is-pop { animation: none; }
-      .pf-layer { transition: none; }
+      .pf-layer, .pf-retry, .pf-theme, .pf-tabs button, .pf-go { transition: none; }
     }
 
     /* 즉시 로그인 카드 (실제 로그인 화면과 같은 모양) */
@@ -459,7 +475,29 @@
       var counter = document.getElementById('pf-bounce-count'), bounces = 0, bigTimer = 0;
 
       function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-      function bounds() { return { w: Math.max(0, window.innerWidth - S), h: Math.max(0, window.innerHeight - S) }; }
+      // 벽 위치 = 화면 안전영역 안쪽 (아이폰 노치·다이내믹 아일랜드·홈 표시줄 밑으로 로고가 숨지 않게).
+      // 안전영역이 없는 기기(PC·대부분의 갤럭시)는 모두 0 → 예전처럼 화면 끝이 벽.
+      var inset = { t: 0, r: 0, b: 0, l: 0 }, probe = null;
+      function readInsets() {
+        try {
+          if (!probe) {
+            probe = document.createElement('div');
+            probe.setAttribute('aria-hidden', 'true');
+            probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+              'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+            splash.appendChild(probe);
+          }
+          var cs = getComputedStyle(probe);
+          inset = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+        } catch (e) { inset = { t: 0, r: 0, b: 0, l: 0 }; }
+      }
+      function bounds() {
+        return {
+          x0: inset.l, y0: inset.t,
+          w: Math.max(inset.l, window.innerWidth - S - inset.r),
+          h: Math.max(inset.t, window.innerHeight - S - inset.b)
+        };
+      }
       function splashGone() { return splash.hidden || splash.classList.contains('is-out'); }
 
       function render() {
@@ -472,6 +510,7 @@
       function goFree() {
         var r = slot.getBoundingClientRect();
         S = r.width || 76; x = r.left; y = r.top;
+        readInsets();
         sx = sy = svx = svy = 0; ax = ay = 0.5; grab = 1;
         render();
         logo.classList.add('is-free');
@@ -555,8 +594,8 @@
         last = now;
         var b = bounds();
         if (drag) {
-          x = clamp(drag.px - drag.ox, 0, b.w);
-          y = clamp(drag.py - drag.oy, 0, b.h);
+          x = clamp(drag.px - drag.ox, b.x0, b.w);
+          y = clamp(drag.py - drag.oy, b.y0, b.h);
         } else {
           var sp = Math.sqrt(vx * vx + vy * vy);
           if (sp > 0) {
@@ -564,9 +603,9 @@
             vx *= f; vy *= f;
           }
           x += vx * dt; y += vy * dt;
-          if (x < 0) { x = 0; if (vx < 0) { hit('l', -vx); vx = -vx * BOUNCE; } }
+          if (x < b.x0) { x = b.x0; if (vx < 0) { hit('l', -vx); vx = -vx * BOUNCE; } }
           else if (x > b.w) { x = b.w; if (vx > 0) { hit('r', vx); vx = -vx * BOUNCE; } }
-          if (y < 0) { y = 0; if (vy < 0) { hit('t', -vy); vy = -vy * BOUNCE; } }
+          if (y < b.y0) { y = b.y0; if (vy < 0) { hit('t', -vy); vy = -vy * BOUNCE; } }
           else if (y > b.h) { y = b.h; if (vy > 0) { hit('b', vy); vy = -vy * BOUNCE; } }
           if (vx * vx + vy * vy < 144) vx = vy = 0;              // 초속 12px 미만이면 멈춤
         }
@@ -655,8 +694,9 @@
       logo.addEventListener('dragstart', function (e) { e.preventDefault(); });
       window.addEventListener('resize', function () {
         if (!free) return;
+        readInsets();                                             // 가로·세로 전환 시 노치 위치가 바뀜
         var b = bounds();
-        x = clamp(x, 0, b.w); y = clamp(y, 0, b.h);
+        x = clamp(x, b.x0, b.w); y = clamp(y, b.y0, b.h);
         render();
       });
       // 멈춰 있는 동안 로딩이 끝나도 로고를 제자리로 돌려 둠 + 스플래시가 새로 열리면 카운터 0으로
@@ -673,8 +713,11 @@
   </script>
   <script>
     // 홈 화면 앱 설치용 최소 서비스워커 (캐시·요청 가로채기 없음)
+    // 첫 화면 로딩과 겹치지 않게 페이지가 다 뜬 뒤에 등록 (설치 기능은 그대로)
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(function () {});
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(function () {});
+      });
     }
   </script>
 </body>

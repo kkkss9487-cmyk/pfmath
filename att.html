@@ -3,16 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#1e1b4b">
+  <!-- 출석부 앱은 라이트 전용 (REQ-018): 래퍼도 밝은 화면으로 고정 → 로딩 중 검은 화면·흰 글씨 상태바·갤럭시 강제 다크 방지 -->
+  <meta name="color-scheme" content="light only">
+  <meta name="theme-color" content="#f8fafc">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PF 출석부">
   <title>PF math 월별 클립보드 출석부</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-size='26' font-weight='900'%3E출석%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://script.google.com">
-  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <!-- 출석부 실제 화면이 그려지는 Apps Script 주소를 미리 연결 (예전 주소는 쓰이지 않던 주소라 교체) -->
+  <link rel="preconnect" href="https://n-rqbgio3lm55dw3b6uodhkrpcvyiri7ci3kgh3za-0lu-script.googleusercontent.com">
   <style>
+    :root { color-scheme: light only; }
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -20,7 +23,9 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0f172a;
+      background: #f8fafc;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
     iframe {
       display: block;
@@ -28,22 +33,40 @@
       height: 100vh;
       height: 100dvh;
       border: 0;
+      position: relative;
+      z-index: 1;
+      color-scheme: light;
     }
     #pf-loading {
       position: fixed;
       inset: 0;
       display: flex;
+      flex-direction: column;
+      gap: 12px;
       align-items: center;
       justify-content: center;
-      color: #cbd5e1;
+      padding: 24px;
+      text-align: center;
+      color: #64748b;
       font: 600 15px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
       pointer-events: none;
-      z-index: -1;
+      z-index: 0;   /* 로딩 안내는 화면(iframe) 바로 뒤: 예전 -1은 페이지 배경에 가려 한 번도 안 보였음 */
     }
+    #pf-loading.is-done { display: none; }
+    #pf-loading i {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid rgba(15, 118, 110, .18);
+      border-top-color: #0f766e;
+      animation: pf-spin .8s linear infinite;
+    }
+    @keyframes pf-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { #pf-loading i { animation-duration: 2.4s; } }
   </style>
 </head>
 <body>
-  <div id="pf-loading">불러오는 중…</div>
+  <div id="pf-loading" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="pf-loading-msg">불러오는 중…</span></div>
   <iframe
     id="pf-frame"
     data-src="https://script.google.com/macros/s/AKfycbx_04Me2aj1PpLI8uTZc0fjFT3JZQqhHq-dCGOQsheZkCVu4FvYjxVB3z5USGfZARj3/exec"
@@ -56,6 +79,14 @@
       // 주소창의 ?쿼리를 붙여 한 번만 로딩 (기존: 기본 주소 로딩 후 재로딩되어 2배 시간 소요)
       var f = document.getElementById('pf-frame');
       if (!f) return;
+      // 실제 화면이 다 뜨면 뒤쪽 로딩 안내를 치움 / 12초가 지나도 안 뜨면 안내 문구만 바꿈
+      var box = document.getElementById('pf-loading'), msg = document.getElementById('pf-loading-msg'), done = false;
+      f.addEventListener('load', function () {
+        try { if (f.contentWindow.location.href === 'about:blank') return; } catch (e) {}   // 빈 첫 화면은 무시
+        done = true;
+        if (box) box.className = 'is-done';
+      });
+      setTimeout(function () { if (!done && msg) msg.textContent = '조금만 더 기다려 주세요 · 인터넷 연결을 확인하고 있어요'; }, 12000);
       var q = window.location.search;
       f.src = f.getAttribute('data-src') + (q && q.length > 1 ? q : '');
     })();
