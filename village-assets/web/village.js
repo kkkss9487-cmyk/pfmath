@@ -186,7 +186,7 @@ function sync(list){
   for(const [id,p] of people)if(!seen.has(id)&&!p.leaving){
     if(p.agent&&p.agent.guest){p.leaving=true;continue}   // 편지를 읽으면 이웃 손님은 왼쪽 길로 걸어 나간다
     p.els.tag.remove();p.els.bub.remove();people.delete(id)}
-  const inside=list.filter(a=>a.inside);
+  const inside=list.filter(a=>a.inside&&!a.isBooth);
   const w=inside.filter(a=>a.working).length, wt=inside.filter(a=>!a.working&&a.needsAction).length;
   document.getElementById('nWork').textContent=w;
   document.getElementById('nWait').textContent=wt;
@@ -283,8 +283,26 @@ function step(p,dt,now){
   if(p.moving&&d>0.01){p.x+=dx/d*Math.min(sp,d);p.y+=dy/d*Math.min(sp,d);if(Math.abs(dx)>0.3)p.flip=dx<0}
 }
 
-// ---------- 그리기 ----------
-function isNight(){const h=new Date().getHours();return h>=19||h<6}
+// ---------- 그리기 (밝기 테마: 기본 'day' 화사한 낮) ----------
+let LIGHT_MODE='day';try{LIGHT_MODE=localStorage.getItem('pfV4.lightMode')||'day'}catch(e){}
+function effectiveLight(){
+  if(LIGHT_MODE!=='auto')return LIGHT_MODE;
+  const h=new Date().getHours();
+  return (h>=19||h<6)?'night':(h>=17&&h<19)?'sunset':'day';
+}
+function isNight(){return effectiveLight()==='night'}
+function syncLightBtns(){
+  document.querySelectorAll('[data-light]').forEach(b=>b.classList.toggle('on',b.dataset.light===LIGHT_MODE));
+}
+function setLightMode(m){
+  if(!['day','sunset','night','auto'].includes(m))m='day';
+  LIGHT_MODE=m;try{localStorage.setItem('pfV4.lightMode',m)}catch(e){}
+  syncLightBtns();
+  const names={day:'☀️ 화사한 낮 밝기',sunset:'🌅 노을 조명',night:'🌙 밤하늘 조명',auto:'🕒 시각별 자동 밝기'};
+  if(typeof toast==='function')toast(names[m]+'로 바꿨어요');
+}
+window.setLightMode=setLightMode;
+setTimeout(syncLightBtns,0);
 
 function frame(now){
   const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;
@@ -312,7 +330,9 @@ function frame(now){
   if(window.PET)PET.tick(dt,now,drawables);     // 마을 고양이 호두 (pet.js)
   drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.f());
   if(window.PET)PET.over(now);
-  if(isNight()){ctx.fillStyle='rgba(30,20,70,.38)';ctx.fillRect(0,0,W,H)}
+  {const lm=effectiveLight();
+   if(lm==='night'){ctx.fillStyle='rgba(30,20,70,.36)';ctx.fillRect(0,0,W,H)}
+   else if(lm==='sunset'){ctx.fillStyle='rgba(255,135,65,.20)';ctx.fillRect(0,0,W,H)}}
   placeLabels(now);
   requestAnimationFrame(frame);
 }
@@ -438,6 +458,7 @@ function placeLabels(now){
     const drawing=Object.values(ART.jobs||{}).some(j=>j.sid===a.id&&(j.state==='drawing'||j.state==='cutting'));
     const tagHtml=`<i class="sd ${st}"></i>${drawing?'🎨 ':''}${a.guest?'🏘 ':p.visitor?'🌲 ':''}${a.neighborClone?'<span title="이웃 빌리지에 클론이 가 있어요">🏘</span>':''}${nk?'👑 ':''}<span>${esc(short(a.title,16))}</span>${nk?`<b>+${nk}</b>`:''}`;
     if(tag._html!==tagHtml){tag.innerHTML=tagHtml;tag._html=tagHtml}
+    tag.dataset.rid=a.id;if(a.isBooth)tag.dataset.booth='1';else delete tag.dataset.booth;
     tag.className='tag'+(nk?' lead':'')+(hv?' hov':'')+(anyHov&&!hv?' dim':'');
     const vis=!(p.follower&&!hv&&hovId!==a.parent);
     tag.style.display=vis?'':'none';
@@ -792,7 +813,7 @@ function renderPanel(){
     av.append(c);
     }
   }
-  document.getElementById('pMeta').innerHTML=`<span class="pill" style="background:${pill[1]}">${pill[0]}</span>${a.inside?'':'<span class="pill" style="background:#8a7a9a">마을 밖</span>'}${a.native?'<span class="pill" style="background:#7b5fb8">마을이 직접 돌림</span>':''}${a.engine==='codex'?'<span class="pill" style="background:#333">코덱스</span>':a.engine==='gemini'?'<span class="pill" style="background:#4a6fd8">제미나이</span>':''}${a.engine&&a.engine!=='claude'?'':esc(MODEL_NAMES[modelKey(a.model)]||a.model)}${a.effort?' · 노력도 '+esc(EFFORT_NAMES[a.effort]||a.effort):''} · ${a.turns}턴 · ${ago(a.lastActivityAt)}${a.queued?` · 대기 지시 ${a.queued}개`:''}${a.tokens&&a.tokens.week?`<br>🪙 토큰 오늘 <b>${kn(a.tokens.today)}</b> (출력 ${kn(a.tokens.todayOut)}) · 7일 <b>${kn(a.tokens.week)}</b> (출력 ${kn(a.tokens.weekOut)}) · 💰 ${moneyLine(a,true)}`:''}`;
+  document.getElementById('pMeta').innerHTML=`<span class="pill" style="background:${pill[1]}">${pill[0]}</span>${a.inside?'':'<span class="pill" style="background:#8a7a9a">마을 밖</span>'}${a.native?'<span class="pill" style="background:#7b5fb8">마을이 직접 돌림</span>':''}${a.id==='gpt'?'<span class="pill" style="background:#059669">GPT · Codex</span>':a.engine==='codex'?'<span class="pill" style="background:#333">코덱스</span>':a.engine==='gemini'?'<span class="pill" style="background:#4a6fd8">제미나이</span>':''}${a.engine&&a.engine!=='claude'?'':esc(MODEL_NAMES[modelKey(a.model)]||a.model)}${a.effort?' · 노력도 '+esc(EFFORT_NAMES[a.effort]||a.effort):''} · ${a.turns}턴 · ${ago(a.lastActivityAt)}${a.queued?` · 대기 지시 ${a.queued}개`:''}${a.tokens&&a.tokens.week?`<br>🪙 토큰 오늘 <b>${kn(a.tokens.today)}</b> (출력 ${kn(a.tokens.todayOut)}) · 7일 <b>${kn(a.tokens.week)}</b> (출력 ${kn(a.tokens.weekOut)}) · 💰 ${moneyLine(a,true)}`:''}`;
   document.getElementById('pInfo').innerHTML=
     (a.summary?`<div class="irow"><span class="ik">📋 요약</span><span class="iv">${esc(clean(a.summary))}</span></div>`:'')+
     (a.doing?`<div class="irow"><span class="ik">🔨 마지막 한 일</span><span class="iv">${esc(a.doing)}</span></div>`:'')+
@@ -1439,9 +1460,47 @@ function bossText(t){
 }
 
 
-// ---------- 코덱스 그림 (배경·주민) ----------
-const BG=new Image();BG.src='village-assets/web/art/background.png';
+// ---------- 코덱스 그림 (4계절 자동 배경·주민) ----------
+const SEASON_BG={
+  spring:'assets/village/bg_spring.jpg',
+  summer:'assets/village/bg_summer.jpg',
+  autumn:'assets/village/bg_autumn.jpg',
+  winter:'assets/village/bg_winter.jpg',
+  default:'village-assets/web/art/background.png'
+};
+const SEASON_LABEL={spring:'🌸 봄',summer:'☀️ 여름',autumn:'🍁 가을',winter:'❄️ 겨울',default:'🌿 기본 마을',custom:'🖼️ 내 그림'};
+function detectSeasonByMonth(){
+  const m=new Date().getMonth()+1;
+  return (m>=3&&m<=5)?'spring':(m>=6&&m<=8)?'summer':(m>=9&&m<=11)?'autumn':'winter';
+}
+let BG_MODE='auto', BG_CUSTOM_URL='';
+try{BG_MODE=localStorage.getItem('pfV4.bgSeason')||'auto';BG_CUSTOM_URL=localStorage.getItem('pfV4.bgCustom')||''}catch(e){}
+const BG=new Image();
 BG.onload=()=>{cv.style.imageRendering='auto'};
+BG.onerror=()=>{if(!String(BG.src).includes('village-assets/web/art/background.png'))BG.src=SEASON_BG.default};
+function resolveBgSrc(mode){
+  if(mode==='auto')return SEASON_BG[detectSeasonByMonth()];
+  if(mode==='custom')return BG_CUSTOM_URL||SEASON_BG[detectSeasonByMonth()];
+  return SEASON_BG[mode]||SEASON_BG.default;
+}
+function syncSeasonBtn(){
+  const btn=document.getElementById('pfSeasonBtn');if(!btn)return;
+  if(BG_MODE==='auto'){const sk=detectSeasonByMonth();btn.textContent=`🗓️ 자동(${SEASON_LABEL[sk].split(' ')[1]})`}
+  else btn.textContent=SEASON_LABEL[BG_MODE]||'🗓️ 계절 배경';
+}
+function setSeasonBg(mode,customSrc){
+  if(customSrc){
+    BG_CUSTOM_URL=customSrc;
+    try{localStorage.setItem('pfV4.bgCustom',customSrc)}catch(e){}
+  }
+  BG_MODE=mode||'auto';
+  try{localStorage.setItem('pfV4.bgSeason',BG_MODE)}catch(e){}
+  BG.src=resolveBgSrc(BG_MODE);
+  syncSeasonBtn();
+}
+window.setSeasonBg=setSeasonBg;
+BG.src=resolveBgSrc(BG_MODE);
+setTimeout(syncSeasonBtn,0);
 let CAST={};const SPRITES={};
 // 그림 공방 상태: 세션↔캐릭터 짝, 그려 둔 캐릭터, 그리는 중인 일, 배경 버전. 10초마다 새로
 let ART={cast:{},characters:[],jobs:{},bgVersion:0,artist:'',ownerName:'사장님'};
@@ -1500,7 +1559,7 @@ function drawSprite(sp,p,st,now){
   else if(asleep(p.agent,st))im=sp.sleep;   // 자는 중: 쪼그려 앉아 눈 감은 그림 (없으면 서 있는 그림)
   else{const r=restPose(p,now);if(r!=='idle')im=sp[r]}   // 쉬는 중: 가끔 차·폰
   if(!ok(im))im=sp.idle;
-  const s=SPR_H/sp.idle.naturalHeight*((ART.scales||{})[sp._key]||1), w=im.naturalWidth*s, h=im.naturalHeight*s;   // 캐릭터별 크기 비율
+  const s=SPR_H/sp.idle.naturalHeight*((ART.scales||{})[sp._key]||1)*(p.agent.scale||1), w=im.naturalWidth*s, h=im.naturalHeight*s;   // 캐릭터별 크기 비율
   const bob=((!p.moving&&st==='work')?Math.sin(now/300)*0.6:0)-jump;
   if(cheering)drawConfetti(p,now,h);
   ctx.save();ctx.imageSmoothingEnabled=true;
@@ -1792,35 +1851,54 @@ function openArt(id){
   };
 }
 
-// ---------- 🖼 배경 바꾸기 ----------
+// ---------- 🖼 배경 바꾸기 (v4.4 4계절 자동 + 프리셋 + 내 그림 파일) ----------
 function openBackground(){
+  document.getElementById('hud').classList.remove('open');
   const dlg=document.getElementById('confirm');
-  dlg.innerHTML=`<div class="cbox" style="width:min(560px,94vw)"><h3>🖼 마을 배경</h3>
-    <img src="village-assets/web/art/background.png?v=${ART.bgVersion||0}" style="width:100%;border-radius:8px;border:2px solid var(--line)">
-    ${(ART.backgrounds||[]).length>1||(ART.backgrounds||[]).some(b=>b.from)?`<p style="font-size:12.5px;margin-top:8px"><b>배경 모음</b> — 눌러서 바꾸기</p><div class="bggrid">${(ART.backgrounds||[]).map(b=>`<button class="bgc${b.current?' on':''}" data-bg="${esc(b.id)}" title="${esc(b.name)}"><img src="village-assets/web/art/backgrounds/${esc(b.id)}.png"><small>${esc(b.name)}</small>${b.current?'':`<i data-bgdel="${esc(b.id)}" title="모음에서 빼기">✕</i>`}</button>`).join('')}</div>`:''}
-    <p style="font-size:12.5px;margin-top:8px"><b>내 그림으로 바꾸기</b> — 가로로 긴 그림 파일을 고르세요.</p>
-    <label class="clip">🖼 그림 파일 고르기<input type="file" id="bgFile" accept="image/*" hidden></label>
-    <p style="font-size:12.5px;margin-top:10px"><b>새로 그리기</b> — 원하는 분위기를 쓰세요(비우면 기본 마을).</p>
-    <textarea id="bgDesc" placeholder="예: 벚꽃이 핀 봄 마을, 해 질 녘"></textarea>
-    <div class="cbtn"><button data-c="no">닫기</button><button data-c="draw">✏️ 새로 그리기</button></div>
+  const autoSk=detectSeasonByMonth();
+  const curSrc=resolveBgSrc(BG_MODE);
+  const presets=[
+    ['auto',`🗓️ 계절 자동 (${SEASON_LABEL[autoSk].split(' ')[1]})`],
+    ['spring','🌸 봄'],
+    ['summer','☀️ 여름'],
+    ['autumn','🍁 가을'],
+    ['winter','❄️ 겨울'],
+    ['default','🌿 기본 마을']
+  ];
+  dlg.innerHTML=`<div class="cbox" style="width:min(560px,94vw)"><h3>🖼 마을 4계절 배경 설정</h3>
+    <img id="bgPreviewImg" src="${esc(curSrc)}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;border:2px solid var(--line)">
+    <p style="font-size:12.5px;margin:10px 0 4px"><b>계절 프리셋</b> — 계절 자동 선택 시 월별(3~5 봄, 6~8 여름, 9~11 가을, 12~2 겨울)로 자동 전환됩니다.</p>
+    <div class="pfseason-grid">${presets.map(([k,lbl])=>`<button type="button" data-season="${k}" class="${BG_MODE===k?'on':''}">${lbl}</button>`).join('')}</div>
+    <p style="font-size:12.5px;margin-top:10px"><b>내 그림으로 바꾸기</b> — 컴퓨터의 가로 배경 그림을 직접 고를 수도 있어요.</p>
+    <label class="clip">🖼️ 그림 파일 고르기<input type="file" id="bgFile" accept="image/*" hidden></label>
+    <div class="cbtn"><button data-c="no">닫기</button></div>
     <div class="cnote"></div></div>`;
   dlg.style.display='flex';
   const note=dlg.querySelector('.cnote');
   dlg.querySelector('#bgFile').onchange=e=>{
     const f=e.target.files[0];if(!f)return;
-    const rd=new FileReader();rd.onload=async()=>{note.textContent='바꾸는 중…';const r=await mbPost('/api/art/background',{data:rd.result,name:f.name});
-      if(r.ok){toast('배경을 바꿨어요');dlg.style.display='none';pollArt()}else note.textContent='못 바꿨어요: '+(r.error||'')};rd.readAsDataURL(f);
+    const rd=new FileReader();
+    rd.onload=()=>{
+      let url=rd.result;
+      try{localStorage.setItem('pfV4.bgCustom',url)}catch(err){url=URL.createObjectURL(f)}
+      setSeasonBg('custom',url);
+      toast('🖼️ 선택한 그림으로 배경을 바꿨어요');
+      openBackground();
+    };
+    rd.readAsDataURL(f);
   };
-  dlg.onclick=async e=>{
-    const del=e.target.closest('[data-bgdel]');
-    if(del){e.stopPropagation();if(confirm('이 배경을 모음에서 뺄까요?')){await mbPost('/api/art/bg-remove',{id:del.dataset.bgdel});await pollArtOnce();openBackground()}return}
+  dlg.onclick=e=>{
+    const sb=e.target.closest('[data-season]');
+    if(sb){
+      const k=sb.dataset.season;
+      setSeasonBg(k);
+      const pv=dlg.querySelector('#bgPreviewImg');if(pv)pv.src=resolveBgSrc(k);
+      dlg.querySelectorAll('[data-season]').forEach(x=>x.classList.toggle('on',x===sb));
+      toast(`🖼 배경을 「${sb.textContent.trim()}」(으)로 적용했어요`);
+      return;
+    }
     const b=e.target.closest('button');
     if(e.target===dlg||(b&&b.dataset.c==='no')){dlg.style.display='none';return}
-    if(b&&b.dataset.bg){const r=await mbPost('/api/art/bg-use',{id:b.dataset.bg});if(r.ok){toast('배경을 바꿨어요');await pollArtOnce();openBackground()}else note.textContent='못 바꿨어요: '+(r.error||'');return}
-    if(b&&b.dataset.c==='draw'){b.disabled=true;note.textContent='그리기를 맡기는 중…';
-      const r=await mbPost('/api/art/background',{desc:dlg.querySelector('#bgDesc').value});
-      if(r.ok){note.textContent='그리는 중이에요. 다 되면 배경이 바뀝니다 (지금 배경은 따로 보관).';setTimeout(()=>dlg.style.display='none',1600)}
-      else{note.textContent='못 맡겼어요: '+(r.error||'');b.disabled=false}}
   };
 }
 window.openBackground=openBackground;

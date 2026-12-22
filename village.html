@@ -656,24 +656,39 @@
 <body>
 <div id="stage"><div id="wrap"><canvas id="cv"></canvas><div id="overlay"></div></div></div>
 <button id="orgBtn" data-act="toggleOrg" title="세션 목록">📋 세션</button>
-<button id="hudBtn" title="에이전트빌리지" data-act="toggleHud">🏡<span id="hudWork"></span><span id="hudWait"></span><span id="hudMail"></span><span id="hudPost"></span><span id="hudCs"></span></button>
-<button id="recBtn" data-act="toggleRec" title="마을 창 화면과 맥 마이크를 한 파일로 같이 녹화합니다 (⌘⇧R)">⏺ 마을 녹화</button>
+<button id="hudBtn" title="PF 에이전트 마을" data-act="toggleHud">🏡<span id="hudWork"></span><span id="hudWait"></span><span id="hudMail"></span><span id="hudPost"></span><span id="hudCs"></span></button>
+<div id="pfTopBar">
+  <div class="pftbar" role="group" aria-label="밝기 테마">
+    <button type="button" data-light="day" title="화사한 낮 밝기 (기본)">☀️ 낮</button>
+    <button type="button" data-light="sunset" title="따뜻한 노을 조명">🌅 노을</button>
+    <button type="button" data-light="night" title="밤하늘 조명">🌙 밤</button>
+    <button type="button" data-light="auto" title="현재 시각에 맞춰 자동 전환">🕒 자동</button>
+  </div>
+  <button type="button" id="pfSeasonBtn" class="pfseason-btn" data-act="openBackground" title="4계절 배경 설정">🗓️ 계절 배경</button>
+</div>
 <div id="dock"></div>
 <div id="usage"></div>
 <div id="ghost"></div>
-<div id="hud"><b>🏡 에이전트빌리지</b>
+<div id="hud"><b>🏡 PF 에이전트 마을</b>
   <div class="row"><span><span class="dot" style="background:var(--work)"></span>일하는 중 <b id="nWork">0</b></span>
-  <span><span class="dot" style="background:var(--alert)"></span>사장님 기다림 <b id="nWait">0</b></span>
+  <span><span class="dot" style="background:var(--alert)"></span>선생님 기다림 <b id="nWait">0</b></span>
   <span><span class="dot" style="background:var(--idle)"></span>쉬는 중 <b id="nIdle">0</b></span></div>
   <div id="mail"></div>
-  <div class="hrow"><button data-act="replayTalks">🎞 대화 다시 보기</button></div>
-  <div class="hrow"><button id="awakeAllBtn" data-act="toggleAwakeAll">☀ 모두 깨워 두기 (쉬어도 안 잠)</button></div>
+  <div class="pflink-grid">
+    <a class="pflink" href="https://kkkss9487-cmyk.github.io/pfmath/?t=1" target="_blank" rel="noopener">🏠 마이페이지</a>
+    <a class="pflink green" href="https://kkkss9487-cmyk.github.io/pfmath/att/?teacher=%EA%B9%80%ED%83%9C%EC%84%B1" target="_blank" rel="noopener">📋 출석부</a>
+    <a class="pflink" href="https://kkkss9487-cmyk.github.io/pfmath/cal.html" target="_blank" rel="noopener">📅 스마트 달력</a>
+    <a class="pflink" href="https://docs.google.com/spreadsheets/d/1gBCkN2OsVj3k9EYK98eJz0keA0tyz0_JLURmxjqB9KM/edit" target="_blank" rel="noopener">📊 실시간 현황판</a>
+  </div>
+  <div class="hrow">
+    <button type="button" data-light="day">☀️ 낮</button>
+    <button type="button" data-light="sunset">🌅 노을</button>
+    <button type="button" data-light="night">🌙 밤</button>
+    <button type="button" data-light="auto">🕒 자동</button>
+  </div>
+  <div class="hrow"><button data-act="openBackground">🖼 4계절 배경</button><button data-act="openSettings">⚙ 마을 설정</button></div>
+  <div class="hrow"><button data-act="replayTalks">🎞 대화 다시 보기</button><button id="awakeAllBtn" data-act="toggleAwakeAll">☀ 모두 깨워 두기</button></div>
   <button id="csBtn" style="display:none" data-act="openCs">📨 고객문의 우체통 <b id="csN"></b></button>
-  <button id="phoneBtn" data-act="showPhone">📱 폰으로 보기</button>
-  <div class="hrow"><button data-act="openIlchon">🏠 일촌·마을 홈피 <b id="icN" style="color:var(--alert)"></b></button><button data-act="openNeighbor">🏘 이웃 편지함 <b id="nbN" style="color:var(--alert)"></b></button></div>
-  <div class="hrow"><button data-act="openBackground">🖼 배경 바꾸기</button><button data-act="openSettings">⚙ 마을 설정</button></div>
-  <div class="hrow"><button id="langBtn" data-act="toggleLang"></button></div>
-  <div class="hrow"><button data-act="askSpawnTop">➕ 새 주민 (클로드·코덱스·제미나이)</button></div>
   <button id="mbBtn" data-act="openMailbox" style="display:none">📮 피클 우체통 <b id="mbN"></b></button>
   <button id="outBtn" data-act="toggleOutside">🌲 마을 밖 <b id="nOut">0</b>명 <span id="outBadge"></span></button>
   <div class="hrow"><button data-pf="factory">🏭 시험지 공장 8단계</button><button data-pf="requests">📋 방간 요청함</button></div>
@@ -730,7 +745,7 @@
 <div id="csbox"></div>
 <div id="ilchon"></div>
 <div id="pfModal"><div class="pfm"><button class="close" data-pf="close">×</button><div id="pfModalBody"></div></div></div>
-<nav id="mbar"><button data-act="toggleHud">🏡<small>마을</small></button><button data-act="toggleOrg">📋<small>세션</small></button><button data-act="ilchonHome">🏠<small>홈피</small><b id="mbarIc"></b></button><button data-act="ilchonBoard">📰<small>게시판</small></button></nav>
+<nav id="mbar"><button data-act="toggleHud">🏡<small>마을</small></button><button data-act="toggleOrg">📋<small>세션</small></button><button data-pf="factory">🏭<small>8단계</small></button><button data-pf="requests">📨<small>요청함</small></button></nav>
 <script src="village-assets/art-manifest.js"></script>
 <script src="village-assets/pf-bridge.js"></script>
 <script src="village-assets/web/village.js"></script>

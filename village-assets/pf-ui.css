@@ -1,4 +1,55 @@
-/* PF 전용 창 — 원본 화면(village.html 안의 <style>)은 그대로 두고 덧붙인 부분만 */
+/* PF 전용 창 및 v4.2~v4.4 UI 확장 */
+#recBtn,#phoneBtn,#langBtn,[data-act="openIlchon"],[data-act="openNeighbor"],[data-act="askSpawnTop"]{display:none!important}
+
+/* 상단 밝기·계절 빠른 전환 바 */
+#pfTopBar{position:fixed;left:108px;top:12px;z-index:60;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#pfTopBar .pftbar{display:flex;background:rgba(255,248,234,.96);border:2px solid var(--line);border-radius:12px;padding:3px;gap:2px;box-shadow:0 3px 0 var(--line)}
+#pfTopBar button{border:0;background:transparent;font:inherit;font-size:12.5px;font-weight:bold;color:var(--ink);padding:4px 8px;border-radius:8px;cursor:pointer;white-space:nowrap}
+#pfTopBar button:hover{background:#ffe7a8}
+#pfTopBar button.on{background:#ffcf5a;box-shadow:inset 0 0 0 1.5px var(--line)}
+#pfTopBar .pfseason-btn{background:rgba(255,248,234,.96);border:2px solid var(--line);border-radius:12px;padding:0 11px;height:36px;box-shadow:0 3px 0 var(--line);font-size:12.5px}
+@media (max-width:760px){#pfTopBar{left:8px;top:8px;transform:scale(.88);transform-origin:top left}}
+
+/* 9번째 주민 '지피티 연구소' 에메랄드/민트 전용 명패 + 시험지 공장 부하 강아지 미니 명패 */
+.tag[data-rid="gpt"]{
+  background:linear-gradient(180deg,#10b981 0%,#059669 55%,#047857 100%);
+  border-color:#a7f3d0;
+  color:#ecfdf5;
+  text-shadow:0 1px 0 #022c22;
+  box-shadow:0 2px 0 #022c22,0 0 0 1px #022c22,0 0 10px rgba(16,185,129,.35),inset 0 1px 0 rgba(255,255,255,.35);
+}
+.tag[data-rid="gpt"].hov{
+  background:linear-gradient(180deg,#d1fae5,#6ee7b7);
+  color:#064e3b;
+  text-shadow:none;
+  border-color:#fff;
+}
+.tag[data-booth="1"]{
+  font-size:11.5px;
+  padding:2px 8px 2px 6px;
+  border-radius:10px;
+  background:linear-gradient(180deg,#7c5538 0%,#563822 100%);
+  border-width:1.5px;
+}
+
+/* HUD 및 드로어 내 PF 실전 바로가기 버튼 */
+.pflink-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.pflink{display:flex;align-items:center;justify-content:center;gap:4px;padding:6px 7px;border:2px solid var(--line);border-radius:8px;background:#fffdf7;color:var(--ink);text-decoration:none;font-size:12.5px;font-weight:bold;box-shadow:0 2px 0 var(--line);white-space:nowrap}
+.pflink:hover{background:#ffe7a8}
+.pflink.green{background:#e6f7ef;border-color:#059669;color:#065f46;box-shadow:0 2px 0 #059669}
+.pflink.green:hover{background:#d1fae5}
+.pfquick{margin:6px 0 8px;padding:8px 10px;border:2px solid #c9a56a;border-radius:10px;background:#fffdf5}
+.pfquick .th{font-size:11.5px;font-weight:bold;opacity:.8;margin-bottom:6px}
+.pfbooth-card{margin:6px 0 8px;padding:9px 10px;border:2px solid #8a5a2c;border-radius:10px;background:#fffaf0;font-size:12.5px;line-height:1.55}
+.pfbooth-card b{color:#4a2f1c}
+
+/* 4계절 배경 프리셋 그리드 */
+.pfseason-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.pfseason-grid button{border:2px solid var(--line);border-radius:9px;background:#fff;font:inherit;font-size:13px;padding:7px 6px;cursor:pointer;box-shadow:0 2px 0 var(--line)}
+.pfseason-grid button:hover{background:#ffe7a8}
+.pfseason-grid button.on{background:#ffcf5a;font-weight:bold}
+
+/* 기존 PF 전용 모달 */
 #pfBox{padding:8px 12px;font-size:13px}
 #pfBox .pfreq{border:2px solid var(--line);border-radius:8px;padding:8px;margin:6px 0;background:#fff8ea}
 #pfBox small,.pfm small.m{display:block;opacity:.7;overflow-wrap:anywhere}
@@ -9,12 +60,13 @@
 .pfm h2{margin:0 0 12px;font-size:18px}
 .pfm .close{position:sticky;float:right;top:0;border:0;background:none;font-size:24px;cursor:pointer;color:inherit}
 .pfm label{display:block;margin:10px 0}
-.pfm label input,.pfm select{display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px;border:2px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+.pfm label input,.pfm select,.pfm textarea{display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px;border:2px solid var(--line);border-radius:8px;background:#fff;color:inherit}
 .pfm .bad{color:#b3261e}
 .pfst{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
 .pfst span{display:flex;justify-content:space-between;gap:6px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px}
 .pfbooth{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.pfbooth span{background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px}
+.pfbooth span{background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;cursor:pointer}
+.pfbooth span:hover{background:#ffe7a8}
 .pfbooth i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .pfbooth small{display:block;opacity:.7}
 .pff{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
@@ -26,3 +78,5 @@
 .pfitem .dots{display:flex;gap:3px}
 .pfitem .dots i{width:20px;height:20px;line-height:20px;border-radius:50%;text-align:center;font-style:normal;font-size:11px;background:#e2d8c6;color:#6b5a48}
 .pfitem .dots i.on{background:var(--work);color:#fff}
+.pfnewreq{margin:8px 0 12px;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:#fffdf6}
+.pfnewreq summary{cursor:pointer;font-weight:bold;font-size:13.5px}
