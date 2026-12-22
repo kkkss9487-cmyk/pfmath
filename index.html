@@ -254,11 +254,9 @@
       var query = location.search && location.search.length > 1 ? location.search : '';
 
       // ───────── 첫 화면 정하기 ─────────
-      // 주소에 ?t=1 같은 값이 있으면(선생님·바로가기) 기존 흐름 그대로: 로딩 화면 → 서버 화면
-      // 쿼리가 없고, 이 기기에서 서버 연결 신호를 본 적이 있고, 자동 기억 학생이 아니면: 즉시 로그인 화면
+      // 즉시 로그인 덮개(#pf-login)를 끄고 항상 로고 로딩(스플래시) → 실제 서버 로그인 화면(2.5D 수학 그래픽·퀴즈)으로 진입
       var bridgeSeen = store.get('pf.bridge') === '1';
-      var remembered = store.get('pf.remember') === '1';
-      var mode = (!query && bridgeSeen && !remembered) ? 'instant' : 'splash';
+      var mode = 'splash';
 
       var gas = { win: null, origin: '', screen: '' };   // 서버 화면 창 (연결 신호를 보낸 창)
       var loaded = false, revealed = false, pending = null, ackTimer = 0, wantTeacher = false, themeTouched = false;
