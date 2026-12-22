@@ -114,14 +114,36 @@
     .pf-msg { font-size: 14px; font-weight: 600; color: var(--sub); min-height: 20px; }
     .pf-bar { width: 168px; height: 4px; border-radius: 4px; background: rgba(99, 102, 241, .16); overflow: hidden; }
     .pf-bar i { display: block; width: 40%; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #6366f1, #f59e0b); animation: pf-slide 1.25s ease-in-out infinite; }
+    /* 벽 튕김 카운터 (로딩 화면 진행바 아래) */
+    .pf-bounce {
+      display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 13px; border-radius: 999px;
+      white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--sub);
+      background: rgba(255, 255, 255, .82); border: 1px solid var(--card-line);
+      box-shadow: 0 6px 16px rgba(30, 27, 75, .08);
+      -webkit-user-select: none; user-select: none;
+      transition: background-color .25s ease, border-color .25s ease, color .25s ease;
+    }
+    .pf-bounce.is-on { color: var(--ink); }
+    .pf-bounce b { margin: 0 1px 0 3px; font-size: 15px; font-weight: 900; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .pf-bounce.is-pop { animation: pf-pop .3s ease-out; }
+    .pf-bounce.is-big { color: #9a3412; background: linear-gradient(135deg, #fff7ed, #fef3c7); border-color: #f59e0b; box-shadow: 0 8px 22px rgba(245, 158, 11, .35); }
+    .pf-bounce.is-big b { color: #c2410c; }
+    .pf-bounce.is-big.is-pop { animation: pf-pop-big .6s cubic-bezier(.2, .9, .3, 1.2); }
+    [data-theme="dark"] .pf-bounce { background: rgba(15, 23, 42, .82); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); }
+    [data-theme="dark"] .pf-bounce b { color: #a5b4fc; }
+    [data-theme="dark"] .pf-bounce.is-big { color: #fde68a; background: linear-gradient(135deg, rgba(120, 53, 15, .85), rgba(146, 64, 14, .85)); border-color: #f59e0b; box-shadow: 0 8px 22px rgba(245, 158, 11, .28); }
+    [data-theme="dark"] .pf-bounce.is-big b { color: #fcd34d; }
+    @media (max-width: 360px) { .pf-bounce { font-size: 12px; padding: 0 11px; } }
     .pf-retry {
       margin-top: 6px; padding: 10px 18px; border: 1px solid var(--card-line); border-radius: 12px;
       background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
     }
     @keyframes pf-breathe { 50% { transform: scale(1.05); } }
+    @keyframes pf-pop { 40% { transform: scale(1.16); } }
+    @keyframes pf-pop-big { 30% { transform: scale(1.42) rotate(-4deg); } 60% { transform: scale(.94) rotate(2deg); } }
     @keyframes pf-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
     @media (prefers-reduced-motion: reduce) {
-      .pf-logo, .pf-bar i { animation: none; }
+      .pf-logo, .pf-bar i, .pf-bounce.is-pop, .pf-bounce.is-big.is-pop { animation: none; }
       .pf-layer { transition: none; }
     }
 
@@ -178,6 +200,7 @@
       <div class="pf-word">PF <b>math</b></div>
       <div class="pf-msg" id="pf-msg">통합 마이페이지를 준비하고 있어요</div>
       <div class="pf-bar" aria-hidden="true"><i></i></div>
+      <div class="pf-bounce" id="pf-bounce-count" aria-hidden="true">✨ 로고를 끌어 던지거나 톡톡 쳐 보세요!</div>
       <button type="button" class="pf-retry" id="pf-retry" hidden>다시 불러오기</button>
     </div>
   </div>
@@ -435,6 +458,7 @@
       var sx = 0, sy = 0, svx = 0, svy = 0;   // 가로·세로 찌그러짐과 그 복원 속도
       var ax = 0.5, ay = 0.5, grab = 1;       // 찌그러짐 기준점(벽 쪽에 붙여 찌그러짐), 잡았을 때 살짝 커짐
       var free = false, drag = null, raf = 0, last = 0, walls = null;
+      var counter = document.getElementById('pf-bounce-count'), bounces = 0, bigTimer = 0;
 
       function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
       function bounds() { return { w: Math.max(0, window.innerWidth - S), h: Math.max(0, window.innerHeight - S) }; }
@@ -488,8 +512,32 @@
         }
       }
 
+      // 벽 튕김 카운터: 0회면 안내 문구, 1회부터 실시간 숫자 + pop (5·10·20회는 이모지 강조)
+      var MILESTONES = { 5: 1, 10: 1, 20: 1 };
+      function setCount(n) {
+        bounces = n;
+        if (!counter) return;
+        clearTimeout(bigTimer);
+        counter.classList.remove('is-pop', 'is-big');
+        if (!n) {
+          counter.classList.remove('is-on');
+          counter.textContent = '✨ 로고를 끌어 던지거나 톡톡 쳐 보세요!';
+          return;
+        }
+        var ico = n >= 20 ? '🏆' : n >= 10 ? '🚀' : n >= 5 ? '🔥' : '💥';
+        counter.innerHTML = ico + ' 벽 튕김 <b>' + n + '</b>회' + (MILESTONES[n] ? ' 🎉' : '');
+        counter.classList.add('is-on');
+        if (MILESTONES[n]) {
+          counter.classList.add('is-big');
+          bigTimer = setTimeout(function () { counter.classList.remove('is-big'); }, 1400);
+        }
+        void counter.offsetWidth;                                  // pop 애니메이션을 매번 처음부터
+        counter.classList.add('is-pop');
+      }
+
       function hit(side, speed) {
-        if (speed < 70) return;                                   // 거의 멈춘 채 닿을 땐 조용히
+        if (speed < 70) return;                                   // 거의 멈춘 채 닿을 땐 조용히 (카운트도 안 셈)
+        setCount(bounces + 1);
         var amt = Math.min(0.32, speed / 3000);
         if (side === 'l' || side === 'r') {
           ax = side === 'l' ? 0 : 1;                              // 벽 쪽에 붙은 채로 찌그러짐
@@ -613,10 +661,15 @@
         x = clamp(x, 0, b.w); y = clamp(y, 0, b.h);
         render();
       });
-      // 멈춰 있는 동안 로딩이 끝나도 로고를 제자리로 돌려 둠
+      // 멈춰 있는 동안 로딩이 끝나도 로고를 제자리로 돌려 둠 + 스플래시가 새로 열리면 카운터 0으로
       if (window.MutationObserver) {
-        new MutationObserver(function () { if (splash.hidden) park(); })
-          .observe(splash, { attributes: true, attributeFilter: ['hidden'] });
+        var opened = !splashGone();
+        new MutationObserver(function () {
+          if (splash.hidden) park();
+          var now = !splashGone();
+          if (now && !opened) setCount(0);
+          opened = now;
+        }).observe(splash, { attributes: true, attributeFilter: ['hidden', 'class'] });
       }
     })();
   </script>
