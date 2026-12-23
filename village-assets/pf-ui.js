@@ -1,198 +1,1060 @@
-// PF 에이전트 마을 — 원본 화면에 덧붙이는 PF 전용 창 (바로가기·부스 강아지 상세·8단계·방간 요청함·연결 설정)
-// 원본 엔진의 전역(openId, esc, toast, poll, openPanel, HIST)을 그대로 쓴다.
+// PF 에이전트 마을 v4.4 + v2.0 실무 관제탑 UI
+// 4계절 배경·밝기 테마·GPT 9번째 주민·강아지 부스 7마리 유지 + 알림함·원클릭 지시·8단계 PC 자동검수 통합
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const STAGES = ['① 시험지 제작', '② 시험지 최종OK', '③ 교사용·해설', '④ 교사용·해설', '⑤ 교사용·해설', '⑥ 교사용·해설', '⑦ 제미나이 검수', '⑧ 클로드 검수'];
-  const KEYS = ['need_exam', 'need_student_ok', 'need_teacher', 'need_teacher', 'need_teacher', 'need_teacher', 'need_gemini_qa', 'need_claude_qa'];
-  const FILTERS = { all: '전체', need_exam: '제작 대기', need_student_ok: '최종OK 대기', need_teacher: '교사용 대기', need_gemini_qa: '검수 대기', need_claude_qa: '클로드⑧ 대기', hold: '보류', done: '완전마감' };
-  const PF_LINKS = {
-    mypage: 'https://kkkss9487-cmyk.github.io/pfmath/?t=1',
-    att: 'https://kkkss9487-cmyk.github.io/pfmath/att/?teacher=%EA%B9%80%ED%83%9C%EC%84%B1',
-    cal: 'https://kkkss9487-cmyk.github.io/pfmath/cal.html',
-    board: 'https://docs.google.com/spreadsheets/d/1gBCkN2OsVj3k9EYK98eJz0keA0tyz0_JLURmxjqB9KM/edit'
+
+  const EXAM_FILTERS = {
+    all: '전체',
+    done: '완전마감',
+    in_progress: '진행중',
+    waiting: '대기',
+    need_exam: '① 제작대기',
+    need_student_ok: '② 최종OK대기',
+    need_teacher: '③~⑥ 교사용대기',
+    need_gemini_qa: '⑦ 제미나이검수',
+    need_claude_qa: '⑧ 클로드검수',
+    hold: '보류'
   };
-  let view = '', filter = 'all';
 
-  function quickLinksHtml(id) {
-    if (id === 'attendance' || id === 'mypage') {
-      return `<div class="pfquick"><div class="th">🚀 빠른 출입구 (새 탭으로 열기)</div>
-        <div class="pflink-grid">
-          <a class="pflink green" href="${PF_LINKS.att}" target="_blank" rel="noopener">📋 출석부 열기</a>
-          <a class="pflink" href="${PF_LINKS.cal}" target="_blank" rel="noopener">📅 달력 열기</a>
-          <a class="pflink" href="${PF_LINKS.mypage}" target="_blank" rel="noopener">🏠 마이페이지 열기</a>
-          <a class="pflink" href="${PF_LINKS.board}" target="_blank" rel="noopener">📊 실시간 현황판</a>
-        </div></div>`;
+  const REQ_FILTERS = {
+    all: '전체',
+    alert: '확인필요',
+    대기: '대기',
+    완료: '완료',
+    보류: '보류'
+  };
+
+  const QUICK_TEMPLATES = [
+    { label: '검수 요청', title: '데이터·결과 검수 요청', body: '대상 항목의 링크·정합성·오류 여부를 검수해 주세요.' },
+    { label: '수정 요청', title: '화면·시트 수정 요청', body: '아래 항목을 수정하고 반영 결과를 짧게 알려 주세요.\n- 수정 위치:\n- 변경 내용:' },
+    { label: '확인 부탁', title: '진행 상태 확인 요청', body: '현재 진행 현황과 선생님 확인이 필요한 사항이 있는지 알려 주세요.' },
+    { label: '후속 인계', title: '후속 작업 인계', body: '앞 단계 작업이 끝났습니다. 이어서 다음 단계 작업을 진행해 주세요.' }
+  ];
+
+  const QUICK_LINKS = [
+    { label: '🏠 마이페이지', href: 'index.html?t=1', desc: 'PF math 통합 마이페이지' },
+    { label: '✅ 출석부', href: 'att/', desc: '월별 클립보드 출석부' },
+    { label: '📅 달력', href: 'cal.html', desc: '통합 학사일정 스마트 달력' }
+  ];
+
+  const LIGHT_ORDER = ['day', 'sunset', 'night', 'auto'];
+  const LIGHT_LABEL = { day: '☀️ 낮', sunset: '🌅 노을', night: '🌙 밤', auto: '🕒 자동' };
+
+  let modalView = '';
+  let examFilter = 'all';
+  let reqFilter = 'all';
+  let roomTab = 'pending';
+  let composerRoomId = '';
+  let composerBusy = false;
+  let lastCreatedHandoff = null;
+  let pendingModalRefresh = false;
+
+  // ---------- 안전 DOM 헬퍼 (XSS 방지) ----------
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = String(v);
+        else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+        else if (k === 'dataset' && typeof v === 'object') Object.assign(node.dataset, v);
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else if (k === 'disabled' || k === 'selected' || k === 'checked') node[k] = !!v;
+        else node.setAttribute(k, String(v));
+      }
     }
-    return '';
+    for (const c of children) {
+      if (c == null || c === false) continue;
+      if (Array.isArray(c)) c.forEach(item => { if (item != null && item !== false) node.append(typeof item === 'string' ? document.createTextNode(item) : item); });
+      else node.append(typeof c === 'string' ? document.createTextNode(c) : c);
+    }
+    return node;
   }
 
-  function boothCardHtml(id) {
-    const bd = PF.boothDataOf && PF.boothDataOf(id);
-    if (!bd) return '';
-    const stBadge = bd.status === 'working'
-      ? '<span class="pill" style="background:var(--work)">가동 중</span>'
-      : bd.status === 'waiting'
-        ? '<span class="pill" style="background:var(--alert)">대기열 있음</span>'
-        : '<span class="pill" style="background:var(--idle)">대기 중</span>';
-    return `<div class="pfbooth-card">
-      <div>${stBadge} <b>🐶 ${esc(bd.name)}</b> · ${esc(bd.lineLabel)}</div>
-      <div>⏰ 스케줄: ${esc(bd.schedule)}</div>
-      <div>📦 라인 대기열: <b>${bd.queueCount}건</b></div>
-      ${bd.currentExam ? `<div>🔨 현재 시험지: <b>${esc(bd.currentExam)}</b></div>` : ''}
-      ${bd.lastMemo ? `<div>📝 최근 메모: ${esc(bd.lastMemo)}</div>` : ''}
-      <div style="margin-top:6px"><button class="mini" data-pf="factory">🏭 시험지 공장 8단계 전체 보기</button></div>
-    </div>`;
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  // ---------- 주민 대화창: 바로가기·부스 상태·대기 요청 완료/보류 ----------
-  function drawBox() {
-    const box = $('pfBox'), id = openId; if (!box || !id) return;
-    const bd = PF.boothDataOf && PF.boothDataOf(id);
-    const booths = (((PF.state() || {}).examFactory || {}).booths) || [];
-    const wait = bd ? [] : PF.reqsOf(id).filter(q => q.status === '대기');
-    const key = id + JSON.stringify(wait) + JSON.stringify(bd || (id === 'exam' ? booths : ''));
-    if (box._k === key) return;
-    if (box._id === id && box.contains(document.activeElement) && document.activeElement.value) return;
-    box._k = key; box._id = id;
+  async function copyText(text) {
+    const str = String(text || '');
+    if (!str) return false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(str);
+        return true;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
 
+  function notify(msg) {
+    if (typeof toast === 'function') toast(msg);
+  }
+
+  // village.js 최상위 let/const 전역 안전 접근자
+  const getOpenId = () => (typeof openId !== 'undefined' ? openId : null);
+  const getPeople = () => (typeof people !== 'undefined' ? people : null);
+  const getHist = () => (typeof HIST !== 'undefined' ? HIST : null);
+  const callPoll = now => { if (typeof poll === 'function') poll(now); };
+  const callOpenPanel = id => { if (typeof openPanel === 'function') openPanel(id); };
+  const getLightMode = () => { try { return localStorage.getItem('pfV4.lightMode') || 'day'; } catch (e) { return 'day'; } };
+
+  function formatClock(ts) {
+    if (!ts) return '';
+    return new Date(ts).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function isValidSheetUrl(url) {
+    return /^https:\/\/docs\.google\.com\/spreadsheets\/.+/.test(String(url || '').trim());
+  }
+
+  function openSheetLink() {
+    const url = PF.sheetUrl();
+    if (isValidSheetUrl(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    openModal('settings');
+    notify('현황판 구글 시트 주소를 한 번 저장하면 1초 만에 열 수 있어요');
+    setTimeout(() => { const inp = $('pfSheetUrl'); if (inp) inp.focus(); }, 60);
+  }
+
+  function isTypingInside(container) {
+    if (!container) return false;
+    const ae = document.activeElement;
+    if (ae && container.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return true;
+    const inputs = container.querySelectorAll('input, textarea');
+    for (const inp of inputs) {
+      if (inp.type !== 'hidden' && inp.type !== 'checkbox' && String(inp.value || '').trim()) return true;
+    }
+    return false;
+  }
+
+  // ---------- 1. 상단 실무 관제 바 (4계절 배경·밝기 테마 포함) ----------
+  function renderTopBar() {
+    const bar = $('pfTopBar');
+    if (!bar) return;
+    const sum = PF.summary();
+    const alerts = sum.alerts.total;
+    const ex = sum.exam;
+    const connected = sum.ready && !PF.error();
+    const curLight = getLightMode();
+
+    clear(bar);
+
+    // 좌측: 메뉴 · 방목록 · 연결상태 · 빨간 알림함
+    const left = el('div', { class: 'pft-group pft-left' },
+      el('button', { class: 'pft-btn', title: '마을 메뉴', onclick: () => { const h = $('hud'); if (h) h.classList.toggle('open'); } }, '🏡 메뉴'),
+      el('button', { class: 'pft-btn', title: '9개 방 + 강아지 부스 목록', onclick: () => { const o = $('org'); if (o) o.classList.toggle('open'); } }, '📋 방 목록'),
+      el('button', {
+        class: 'pft-status ' + (PF.DEMO ? 'demo' : connected ? 'live' : 'off'),
+        title: PF.error() ? '연결 오류: ' + PF.error() : '클릭해 새로고침',
+        onclick: () => doRefresh()
+      },
+        el('i', { class: 'pft-dot' }),
+        el('span', { text: PF.DEMO ? '체험모드' : connected ? `실시간 ${formatClock(PF.at())}` : '연결 필요' }),
+        el('span', { class: 'pft-ref', text: '🔄' })
+      ),
+      el('button', {
+        class: 'pft-btn pft-alert-btn' + (alerts > 0 ? ' hot' : ''),
+        title: '선생님 확인 필요 (승인대기·실행오류·방 오류)',
+        onclick: () => openModal('alerts')
+      },
+        el('span', { text: '🔔 확인 필요' }),
+        el('b', { class: 'pft-badge' + (alerts > 0 ? ' red' : ''), text: String(alerts) })
+      )
+    );
+
+    // 중앙: 시험지 8단계 요약 칩 + 밝기/4계절 배경 전환
+    const center = el('div', { class: 'pft-group pft-exam' },
+      el('span', { class: 'pft-label', text: '🏭 8단계' }),
+      el('button', { class: 'pft-chip done', title: '완전마감 목록 보기', onclick: () => { examFilter = 'done'; openModal('factory'); } }, `마감 ${ex.done}`),
+      el('button', { class: 'pft-chip prog', title: '진행중 목록 보기', onclick: () => { examFilter = 'in_progress'; openModal('factory'); } }, `진행 ${ex.inProgress}`),
+      el('button', { class: 'pft-chip wait', title: '제작 대기 목록 보기', onclick: () => { examFilter = 'waiting'; openModal('factory'); } }, `대기 ${ex.waiting}`),
+      ex.hold > 0 ? el('button', { class: 'pft-chip hold', title: '보류 목록 보기', onclick: () => { examFilter = 'hold'; openModal('factory'); } }, `보류 ${ex.hold}`) : null,
+      el('button', {
+        class: 'pft-btn pft-theme-btn',
+        title: '클릭해 낮 → 노을 → 밤 → 자동 밝기 전환',
+        onclick: () => {
+          const idx = LIGHT_ORDER.indexOf(getLightMode());
+          const next = LIGHT_ORDER[(idx + 1) % LIGHT_ORDER.length];
+          if (typeof window.setLightMode === 'function') window.setLightMode(next);
+          renderTopBar();
+        }
+      }, LIGHT_LABEL[curLight] || '☀️ 낮'),
+      el('button', {
+        id: 'pfSeasonBtn',
+        class: 'pft-btn pft-theme-btn',
+        title: '4계절 배경 설정',
+        onclick: () => { if (typeof window.openBackground === 'function') window.openBackground(); }
+      }, '🗓️ 계절')
+    );
+
+    // 우측: 1초 바로가기 바
+    const right = el('div', { class: 'pft-group pft-links' },
+      ...QUICK_LINKS.map(item =>
+        el('a', { class: 'pft-link', href: item.href, target: '_blank', rel: 'noopener noreferrer', title: item.desc }, item.label)
+      ),
+      el('button', {
+        class: 'pft-link' + (isValidSheetUrl(PF.sheetUrl()) ? '' : ' unset'),
+        title: isValidSheetUrl(PF.sheetUrl()) ? '현황판 구글 시트 새 탭으로 열기' : '현황판 시트 주소 설정하기',
+        onclick: openSheetLink
+      }, '📊 현황판 시트'),
+      el('button', { class: 'pft-btn', title: '전체 방간 요청함', onclick: () => { reqFilter = 'all'; openModal('requests'); } }, `📨 요청함 ${sum.totalPending ? '(' + sum.totalPending + ')' : ''}`),
+      el('button', { class: 'pft-btn', title: 'PF 연결 및 시트 주소 설정', onclick: () => openModal('settings') }, '🔑 설정')
+    );
+
+    bar.append(left, center, right);
+
+    const mbarAlert = $('mbarAlert');
+    if (mbarAlert) mbarAlert.textContent = alerts > 0 ? String(alerts) : '';
+  }
+
+  function doRefresh() {
+    notify('최신 현황을 불러오는 중…');
+    PF.load(true).then(() => {
+      callPoll(true);
+      notify(PF.error() ? '불러오지 못했어요: ' + PF.error() : '✔ 최신 현황으로 갱신했어요');
+    });
+  }
+
+  // ---------- 2. 요청 카드 빌더 ----------
+  function buildRequestCard(q, opts) {
+    const meta = q.meta;
+    const showRoomLink = !!(opts && opts.showRoomLink);
+    const memoInput = el('input', {
+      class: 'pf-memo-in',
+      type: 'text',
+      maxlength: '500',
+      placeholder: meta.isLocked ? '안전 잠금 건 (직접 확인 필요)' : '처리 회신/메모 (비워도 됨)',
+      disabled: PF.DEMO || meta.isLocked
+    });
+
+    const card = el('div', { class: 'pfreq ' + (meta.isAlert ? 'is-alert' : 'is-' + meta.kind) });
+
+    const head = el('div', { class: 'pfreq-h' },
+      el('b', { text: q.reqId || '(번호없음)' }),
+      el('span', { class: 'pf-pill st-' + (meta.isAlert ? 'alert' : q.status === '완료' ? 'done' : q.status === '보류' ? 'hold' : meta.isAutoRunning ? 'run' : 'wait'), text: meta.badge }),
+      meta.isLocked ? el('span', { class: 'pf-pill st-lock', title: meta.lockReason, text: '🔒 안전잠금' }) : null,
+      el('span', { class: 'pfreq-time', text: q.createdAt || '' })
+    );
+
+    const titleEl = el('div', { class: 'pfreq-t', text: q.title || '(제목 없음)' });
+    const routeEl = el('small', { class: 'pfreq-sub', text: `${q.from || '미상'} → ${q.to || '미상'}` });
+    card.append(head, titleEl, routeEl);
+
+    if (q.body && q.body !== q.title) {
+      card.append(el('div', { class: 'pfreq-body', text: q.body }));
+    }
+    if (q.reply || meta.reason) {
+      card.append(el('div', { class: 'pfreq-reply' + (meta.isAlert ? ' warn' : ''), text: '↳ ' + (q.reply || meta.reason) }));
+    }
+    if (meta.isLocked) {
+      card.append(el('div', { class: 'pfreq-lock', text: `⚠ ${meta.lockReason} — 안전을 위해 원클릭 재시도·완료 버튼이 잠겨 있습니다.` }));
+    }
+
+    const actions = el('div', { class: 'pfreq-acts' });
+
+    if (meta.isWait) {
+      card.append(memoInput);
+      actions.append(
+        el('button', {
+          class: 'mini pf-act-done',
+          disabled: !meta.canComplete,
+          title: meta.isLocked ? meta.lockReason : PF.DEMO ? '체험 모드에서는 비활성화됨' : '완료 처리',
+          onclick: () => handleStatusUpdate(q, '완료', memoInput, card, 'complete')
+        }, '✔ 완료'),
+        el('button', {
+          class: 'mini',
+          disabled: !meta.canHold,
+          title: PF.DEMO ? '체험 모드에서는 비활성화됨' : '보류 처리',
+          onclick: () => handleStatusUpdate(q, '보류', memoInput, card, 'hold')
+        }, '⏸ 보류')
+      );
+
+      if (meta.isAlert) {
+        actions.append(el('button', {
+          class: 'mini pf-act-retry',
+          disabled: !meta.canRetry,
+          title: meta.isLocked
+            ? '안전 잠금 요청은 재시도할 수 없습니다'
+            : (meta.isAutoRunning && !meta.isStaleAuto)
+              ? '워커가 현재 처리 중입니다'
+              : '회신을 비우고 대기 상태로 되돌려 다시 처리할 수 있게 합니다',
+          onclick: () => handleRetry(q, memoInput, card)
+        }, '🔄 재시도'));
+      }
+    }
+
+    actions.append(el('button', {
+      class: 'mini',
+      title: '다른 AI 방에 붙여넣을 전달 문구 복사',
+      onclick: async () => {
+        const txt = PF.buildHandoffText({ reqId: q.reqId, from: q.from, to: q.to, title: q.title, body: q.body });
+        const ok = await copyText(txt);
+        notify(ok ? `📋 ${q.reqId} 전달 문구를 복사했어요` : '복사하지 못했어요');
+      }
+    }, '📋 문구 복사'));
+
+    if (showRoomLink && q.toId) {
+      actions.append(el('button', {
+        class: 'mini',
+        onclick: () => {
+          closeModal();
+          callOpenPanel(q.toId);
+        }
+      }, '🚪 방 열기'));
+    }
+
+    card.append(actions);
+    return card;
+  }
+
+  async function handleStatusUpdate(q, status, memoInput, card, mode) {
+    if (!confirm(`${q.reqId} 요청을 「${status}」(으)로 변경할까요?`)) return;
+    const memo = memoInput ? memoInput.value.trim() : '';
+    const btns = card.querySelectorAll('button');
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      const reply = memo || q.reply || (status === '완료' ? `${q.reqId} 완료 — 선생님 확인` : `${q.reqId} 보류 — 선생님 확인`);
+      await PF.updateRequest({ reqId: q.reqId, status, reply, mode });
+      if (memoInput) { memoInput.value = ''; memoInput.blur(); }
+      const ppl = getPeople();
+      if (status === '완료' && ppl && q.toId) {
+        const p = ppl.get(q.toId);
+        if (p) p.cheer = performance.now() + 2800;
+      }
+      drawRoomBox(true);
+      if (modalView) renderModal(true);
+      notify(`✔ ${q.reqId} ${status} 처리했어요`);
+    } catch (e) {
+      notify('처리하지 못했어요: ' + e.message);
+      btns.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  async function handleRetry(q, memoInput, card) {
+    if (!confirm(`${q.reqId} 요청의 오류/승인대기 표시를 지우고 「대기」 상태로 되돌려 재시도할까요?`)) return;
+    const btns = card.querySelectorAll('button');
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      await PF.updateRequest({ reqId: q.reqId, status: '대기', reply: '', mode: 'retry' });
+      if (memoInput) { memoInput.value = ''; memoInput.blur(); }
+      drawRoomBox(true);
+      if (modalView) renderModal(true);
+      notify(`🔄 ${q.reqId} 대기 상태로 되돌렸어요`);
+    } catch (e) {
+      notify('재시도하지 못했어요: ' + e.message);
+      btns.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  // ---------- 3. 캐릭터 클릭 우측 패널 (#pfBox + #pfComposer) ----------
+  function drawRoomBox(force) {
+    const box = $('pfBox');
+    const id = getOpenId();
+    if (!box || !id) return;
+
+    // 7개 시험지 공장 강아지 부스 카드
+    const bd = PF.boothDataOf && PF.boothDataOf(id);
     if (bd) {
-      box.innerHTML = boothCardHtml(id);
+      const sig = `booth|${id}|${bd.status}|${bd.queueCount}|${bd.currentExam}|${bd.lastMemo}`;
+      if (!force && box._sig === sig) return;
+      box._sig = sig;
+      box._id = id;
+      clear(box);
+      const badgeCls = bd.status === 'working' ? 'st-run' : bd.status === 'waiting' ? 'st-alert' : 'st-hold';
+      const badgeTxt = bd.status === 'working' ? '가동 중' : bd.status === 'waiting' ? '대기열 있음' : '대기 중';
+      box.append(el('div', { class: 'pfbooth-card' },
+        el('div', null, el('span', { class: 'pf-pill ' + badgeCls, text: badgeTxt }), ' ', el('b', { text: `🐶 ${bd.name}` }), ` · ${bd.lineLabel}`),
+        el('div', { text: `⏰ 스케줄: ${bd.schedule}` }),
+        el('div', { text: `📦 라인 대기열: ${bd.queueCount}건` }),
+        bd.currentExam ? el('div', { text: `🔨 현재 시험지: ${bd.currentExam}` }) : null,
+        bd.lastMemo ? el('div', { text: `📝 최근 메모: ${bd.lastMemo}` }) : null,
+        el('div', { style: { marginTop: '6px' } },
+          el('button', { class: 'mini', onclick: () => { examFilter = 'all'; openModal('factory'); } }, '🏭 시험지 공장 8단계 전체 보기')
+        )
+      ));
       return;
     }
 
-    const examBoothsMini = id === 'exam'
-      ? `<div class="pfquick"><div class="th">🐶 산하 세부 부스 (클릭하면 해당 부스로 이동)</div>
-          <div class="pfbooth" style="margin:4px 0">${(PF.BOOTH_DEFS || []).map(b => {
+    const sum = PF.summary();
+    const rm = sum.byRoom[id];
+    if (!rm) return;
+
+    const sig = `${id}|${roomTab}|${rm.status}|${rm.pendingCount}|${rm.alertCount}|${rm.all.length}|${rm.all.map(q => q.reqId + q.status + (q.reply || '')).join(',')}`;
+    if (!force && box._sig === sig) return;
+    if (!force && box._id === id && isTypingInside(box)) return;
+
+    box._sig = sig;
+    box._id = id;
+    clear(box);
+
+    // 마이페이지 / 출석·달력 방 빠른 출입구
+    if (id === 'mypage' || id === 'attendance') {
+      box.append(el('div', { class: 'pfquick' },
+        el('div', { class: 'th', text: '🚀 빠른 출입구 (새 탭)' }),
+        el('div', { class: 'pflink-grid' },
+          el('a', { class: 'pflink green', href: 'att/', target: '_blank', rel: 'noopener noreferrer' }, '📋 출석부'),
+          el('a', { class: 'pflink', href: 'cal.html', target: '_blank', rel: 'noopener noreferrer' }, '📅 달력'),
+          el('a', { class: 'pflink', href: 'index.html?t=1', target: '_blank', rel: 'noopener noreferrer' }, '🏠 마이페이지'),
+          el('button', { type: 'button', class: 'pflink', onclick: openSheetLink }, '📊 현황판 시트')
+        )
+      ));
+    }
+
+    // 시험지 공장 산하 7개 강아지 부스 빠른 이동
+    if (id === 'exam' && PF.BOOTH_DEFS) {
+      box.append(el('div', { class: 'pfquick' },
+        el('div', { class: 'th', text: '🐶 산하 세부 부스 (클릭해 이동)' }),
+        el('div', { class: 'pfbooth', style: { margin: '4px 0' } },
+          ...PF.BOOTH_DEFS.map(b => {
             const lv = PF.boothDataOf(b.id) || b;
             const col = lv.status === 'working' ? 'work' : lv.status === 'waiting' ? 'alert' : 'idle';
-            return `<span data-go="${esc(b.id)}" title="${esc(b.schedule)}"><i style="background:var(--${col})"></i><b>${esc(b.name)}</b><small>${esc(lv.currentExam || b.lineLabel)}</small></span>`;
-          }).join('')}</div></div>`
-      : '';
+            return el('span', { title: b.schedule, onclick: () => callOpenPanel(b.id) },
+              el('i', { style: { background: `var(--${col})` } }),
+              el('b', { text: b.name }),
+              el('small', { text: lv.currentExam || b.lineLabel })
+            );
+          })
+        )
+      ));
+    }
 
-    box.innerHTML = quickLinksHtml(id) + examBoothsMini +
-      `<div class="th">📋 대기 요청 ${wait.length}건</div>` +
-      wait.map(q => `<div class="pfreq" data-req="${esc(q.reqId)}"><b>${esc(q.reqId)}</b> ${esc(q.title || '')}<small>보낸 방: ${esc(q.from || '')} · ${esc(q.createdAt || '')}</small>` +
-        (q.reply ? `<small>${esc(q.reply)}</small>` : '') +
-        `<input placeholder="회신 (비워도 됨)" maxlength="500"><span><button class="mini" data-st="완료">✔ 완료 처리</button><button class="mini" data-st="보류">⏸ 보류</button></span></div>`).join('') +
-      (id === 'exam' || id === 'bank' ? '<button class="mini" data-pf="factory">🏭 시험지 공장 8단계 보기</button>' : '');
-  }
+    const stLabel = { working: '작업 중', alert: '확인 필요', error: '방 오류', waiting: '대기 요청 있음', idle: '대기/여유' }[rm.status] || '대기';
+    box.append(el('div', { class: 'pf-room-card st-' + rm.status },
+      el('div', { class: 'pf-room-top' },
+        el('span', { class: 'pf-pill st-' + (rm.status === 'error' || rm.status === 'alert' ? 'alert' : rm.status === 'working' ? 'run' : 'wait'), text: stLabel }),
+        el('span', { class: 'pf-room-counts', text: `대기 ${rm.pendingCount} · 확인필요 ${rm.alertCount}` })
+      ),
+      rm.statusText ? el('div', { class: 'pf-room-msg', text: rm.statusText }) : null,
+      rm.lastUpdate ? el('small', { class: 'pf-room-meta', text: `최근 갱신: ${rm.lastUpdate}` }) : null
+    ));
 
-  async function finish(btn) {
-    const row = btn.closest('[data-req]'), reqId = row.dataset.req, status = btn.dataset.st, text = row.querySelector('input').value.trim();
-    const old = PF.reqsOf(openId).find(q => q.reqId === reqId) || {};
-    if (!confirm(`${reqId} 요청을 「${status}」(으)로 바꿀까요?`)) return;
-    row.querySelectorAll('button').forEach(b => { b.disabled = true; });
-    try {
-      await PF.post({ action: 'update', reqId, status, reply: text || old.reply || (status === '완료' ? `${reqId} 완료 — 선생님 확인` : '') });
-      row.querySelector('input').value = '';
-      const p = people.get(openId); if (p && status === '완료') p.cheer = performance.now() + 2800;
-      toast(`✔ ${reqId} ${status} 처리했어요`);
-    } catch (e) { toast('처리하지 못했어요: ' + e.message); row.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
-  }
+    box.append(el('div', { class: 'pf-tabs' },
+      el('button', { class: 'mini' + (roomTab === 'pending' ? ' on' : ''), onclick: () => { roomTab = 'pending'; drawRoomBox(true); } }, `대기 (${rm.pending.length})`),
+      el('button', { class: 'mini' + (roomTab === 'done' ? ' on' : ''), onclick: () => { roomTab = 'done'; drawRoomBox(true); } }, `완료·보류 (${rm.completed.length})`),
+      el('button', { class: 'mini' + (roomTab === 'all' ? ' on' : ''), onclick: () => { roomTab = 'all'; drawRoomBox(true); } }, `전체 (${rm.all.length})`)
+    ));
 
-  async function createNewReq(btn) {
-    const toRoom = ($('pfReqTo') || {}).value, title = (($('pfReqTitle') || {}).value || '').trim(), body = (($('pfReqBody') || {}).value || '').trim();
-    if (!toRoom || !title) { toast('받는 방과 제목을 입력해 주세요'); return; }
-    const fromId = PF.get('pfVillage.lastFrom') || 'mypage';
-    const fromRoom = (PF.ROOMS.find(r => r.id === fromId) || PF.ROOMS[0]).name;
-    btn.disabled = true;
-    try {
-      const res = await PF.post({ action: 'create', from: fromRoom, to: toRoom, title, body: body || title, linkPcQueue: false });
-      toast(`✔ ${res.reqId || '새 요청'} 등록 완료!`);
-      draw();
-    } catch (e) {
-      toast('등록 실패: ' + e.message);
-      btn.disabled = false;
+    const list = roomTab === 'pending'
+      ? rm.pending
+      : roomTab === 'done'
+        ? rm.completed.slice().reverse().slice(0, 10)
+        : rm.all.slice().reverse().slice(0, 15);
+
+    if (!list.length) {
+      box.append(el('div', { class: 'pf-empty', text: roomTab === 'pending' ? '현재 대기 중인 요청이 없어요.' : '표시할 내역이 없어요.' }));
+    } else {
+      list.forEach(q => box.append(buildRequestCard(q, { showRoomLink: false })));
+    }
+
+    if (id === 'exam' || id === 'bank' || id === 'gpt') {
+      box.append(el('button', {
+        class: 'mini pf-full-btn',
+        onclick: () => { examFilter = 'all'; openModal('factory'); }
+      }, '🏭 시험지 8단계 검수판 열기'));
     }
   }
 
-  // ---------- 창 ----------
-  function show(v) { view = v; $('pfModal').classList.add('open'); draw(); }
-  function close() { view = ''; $('pfModal').classList.remove('open'); }
-  function draw() {
-    if (!view) return;
-    $('pfModalBody').innerHTML = view === 'factory' ? factory() : view === 'requests' ? requests() : settings();
+  function renderComposer() {
+    const wrap = $('pfComposer');
+    const id = getOpenId();
+    if (!wrap || !id) return;
+    if (composerRoomId === id && wrap.childElementCount > 0) {
+      updateComposerBanner();
+      return;
+    }
+
+    composerRoomId = id;
+    const bd = PF.boothDataOf && PF.boothDataOf(id);
+    const toRoom = bd ? PF.roomOf('exam') : PF.roomOf(id);
+    const targetLabel = bd ? `시험지 공장 (${bd.name})` : (toRoom ? toRoom.building : id);
+    const defaultFrom = PF.get('pfVillage.lastFrom') || 'mypage';
+    const isClaudeRoom = id === 'claude';
+
+    clear(wrap);
+
+    const fromSelect = el('select', { id: 'pfCompFrom', title: '요청을 보내는 방 선택' },
+      ...PF.ROOMS.map(r => el('option', { value: r.id, selected: r.id === defaultFrom, text: `${r.building} (${r.name})` }))
+    );
+
+    const titleInput = el('input', {
+      id: 'pfCompTitle',
+      type: 'text',
+      maxlength: '80',
+      placeholder: '요청 제목 (비워두면 본문 첫 줄을 자동으로 써요)'
+    });
+
+    const bodyInput = el('textarea', {
+      id: 'pfCompBody',
+      rows: '3',
+      placeholder: isClaudeRoom
+        ? `${targetLabel}에 시킬 작업을 쓰세요. 시트 등록 시 집 PC 워커가 대기열을 확인해 자동 처리합니다. (Ctrl+Enter 등록)`
+        : `${targetLabel}에 보낼 요청을 쓰세요. 시트 등록 후 복사 버튼으로 해당 AI 방에 바로 붙여넣을 수 있어요. (Ctrl+Enter 등록)`
+    });
+
+    const warnBox = el('div', { id: 'pfCompWarn', class: 'pf-warn-box', style: { display: 'none' } });
+    const bannerBox = el('div', { id: 'pfCompBanner', class: 'pf-banner-box', style: { display: 'none' } });
+
+    function refreshWarn() {
+      const warnings = PF.detectSensitiveText(titleInput.value + '\n' + bodyInput.value);
+      clear(warnBox);
+      if (!warnings.length) {
+        warnBox.style.display = 'none';
+        return;
+      }
+      warnBox.style.display = 'block';
+      warnings.forEach(w => warnBox.append(el('div', { text: '⚠ ' + w })));
+    }
+
+    titleInput.addEventListener('input', refreshWarn);
+    bodyInput.addEventListener('input', refreshWarn);
+
+    const tplRow = el('div', { class: 'pf-tpl-row' },
+      el('span', { class: 'pf-tpl-lbl', text: '빠른 양식:' }),
+      ...QUICK_TEMPLATES.map(tpl =>
+        el('button', {
+          type: 'button',
+          class: 'mini',
+          onclick: () => {
+            if (!titleInput.value.trim()) titleInput.value = tpl.title;
+            bodyInput.value = bodyInput.value.trim() ? bodyInput.value + '\n' + tpl.body : tpl.body;
+            refreshWarn();
+            bodyInput.focus();
+          }
+        }, tpl.label)
+      )
+    );
+
+    const copyOnlyBtn = el('button', {
+      type: 'button',
+      class: 'pf-btn-sec',
+      onclick: async () => {
+        const text = PF.buildHandoffText({
+          fromId: fromSelect.value,
+          toId: toRoom ? toRoom.id : id,
+          title: (bd ? `[${bd.name}] ` : '') + (titleInput.value.trim() || bodyInput.value.trim().split('\n')[0] || '작업 요청'),
+          body: bodyInput.value.trim() || titleInput.value.trim()
+        });
+        const ok = await copyText(text);
+        notify(ok ? '📋 전달 문구를 복사했어요! 해당 AI 방에 바로 붙여넣으세요.' : '복사하지 못했어요');
+      }
+    }, '📋 전달 문구만 복사');
+
+    const submitBtn = el('button', {
+      type: 'button',
+      id: 'pfCompSubmit',
+      class: 'pf-btn-pri',
+      disabled: PF.DEMO,
+      title: PF.DEMO ? '체험 모드에서는 시트에 등록할 수 없어요 (전달 문구 복사는 가능)' : '방간_요청함 시트에 새 요청을 바로 등록합니다',
+      onclick: () => submitComposer(id, fromSelect, titleInput, bodyInput, submitBtn)
+    }, PF.DEMO ? '📤 시트 등록 (체험모드 불가)' : isClaudeRoom ? '📤 시트 등록 (워커 자동대기)' : '📤 시트에 바로 등록');
+
+    bodyInput.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !PF.DEMO && !composerBusy) {
+        e.preventDefault();
+        submitComposer(id, fromSelect, titleInput, bodyInput, submitBtn);
+      }
+    });
+
+    wrap.append(
+      bannerBox,
+      el('div', { class: 'pf-comp-head' },
+        el('label', { class: 'pf-comp-from' }, el('span', { text: '보낸 방' }), fromSelect),
+        el('span', { class: 'pf-comp-to', text: `→ 받는 방: ${targetLabel}` })
+      ),
+      tplRow,
+      titleInput,
+      bodyInput,
+      warnBox,
+      el('div', { class: 'pf-comp-acts' }, copyOnlyBtn, submitBtn)
+    );
+    updateComposerBanner();
   }
-  function items() {
-    const f = (PF.state() || {}).examFactory || {};
-    return (f.items || []).map(i => {
-      const st = STAGES.map((_, n) => [true, 1, 'TRUE', 'O', 'o'].includes((i.stages || [])[n])), n = st.indexOf(false);
-      return { ...i, st, key: i.stageKey || (n < 0 ? 'done' : KEYS[n]), hold: i.isHold === true || i.isHold === 'TRUE' };
+
+  function updateComposerBanner() {
+    const bannerBox = $('pfCompBanner');
+    if (!bannerBox) return;
+    const id = getOpenId();
+    if (!lastCreatedHandoff || lastCreatedHandoff.roomId !== id) {
+      bannerBox.style.display = 'none';
+      return;
+    }
+    clear(bannerBox);
+    bannerBox.style.display = 'flex';
+    bannerBox.append(
+      el('span', { text: `✔ ${lastCreatedHandoff.reqId || '요청'} 시트 등록 완료!` }),
+      el('button', {
+        type: 'button',
+        class: 'mini on',
+        onclick: async () => {
+          const ok = await copyText(lastCreatedHandoff.text);
+          notify(ok ? '📋 방금 등록한 전달 문구를 복사했어요!' : '복사하지 못했어요');
+        }
+      }, '📋 전달 문구 바로 복사'),
+      el('button', {
+        type: 'button',
+        class: 'mini',
+        onclick: () => { lastCreatedHandoff = null; updateComposerBanner(); }
+      }, '닫기')
+    );
+  }
+
+  async function submitComposer(toId, fromSelect, titleInput, bodyInput, submitBtn) {
+    if (composerBusy || PF.DEMO) return;
+    const title = titleInput.value.trim();
+    const body = bodyInput.value.trim();
+    if (!title && !body) {
+      notify('요청 제목이나 내용을 입력해 주세요');
+      bodyInput.focus();
+      return;
+    }
+    const warnings = PF.detectSensitiveText(title + '\n' + body);
+    if (warnings.length && !confirm(`주의 사항이 감지되었습니다:\n- ${warnings.join('\n- ')}\n\n그래도 시트에 등록할까요?`)) {
+      return;
+    }
+    composerBusy = true;
+    const origText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = '등록 중…';
+    try {
+      const res = await PF.createRequest({ fromId: fromSelect.value, toId, title, body });
+      titleInput.value = '';
+      bodyInput.value = '';
+      const warnBox = $('pfCompWarn');
+      if (warnBox) warnBox.style.display = 'none';
+      lastCreatedHandoff = { roomId: toId, reqId: res.reqId, text: res.handoffText };
+      updateComposerBanner();
+      const ppl = getPeople();
+      if (ppl) {
+        const p = ppl.get(toId);
+        if (p) p.wave = performance.now() + 2600;
+      }
+      notify(`✔ ${res.reqId || '요청'} 시트에 등록했어요!`);
+    } catch (e) {
+      notify('등록하지 못했어요: ' + e.message);
+    } finally {
+      composerBusy = false;
+      submitBtn.disabled = PF.DEMO;
+      submitBtn.textContent = origText;
+    }
+  }
+
+  // ---------- 4. 모달 (알림함 · 시험지 8단계 · 방간 요청함 · 바로가기 · 설정) ----------
+  function openModal(v) {
+    modalView = v;
+    pendingModalRefresh = false;
+    const m = $('pfModal');
+    if (m) m.classList.add('open');
+    renderModal(true);
+  }
+
+  function closeModal() {
+    modalView = '';
+    pendingModalRefresh = false;
+    const m = $('pfModal');
+    if (m) m.classList.remove('open');
+  }
+
+  function renderModal(force) {
+    if (!modalView) return;
+    const body = $('pfModalBody');
+    if (!body) return;
+    if (!force && (modalView === 'settings' || isTypingInside(body))) {
+      pendingModalRefresh = true;
+      return;
+    }
+    pendingModalRefresh = false;
+    clear(body);
+
+    if (modalView === 'alerts') renderAlertsModal(body);
+    else if (modalView === 'factory') renderFactoryModal(body);
+    else if (modalView === 'requests') renderRequestsModal(body);
+    else if (modalView === 'links') renderLinksModal(body);
+    else renderSettingsModal(body);
+  }
+
+  function renderAlertsModal(root) {
+    const sum = PF.summary();
+    const { total, reqAlerts, roomErrors } = sum.alerts;
+
+    root.append(
+      el('h2', { text: `🔔 선생님 확인 필요 알림함 (${total}건)` }),
+      el('p', { class: 'pf-desc', text: '방간_요청함의 [승인대기]·실행 오류·30분 이상 멈춘 자동처리 건과 오류가 난 방을 한곳에 모아 보여줍니다.' })
+    );
+
+    if (total === 0) {
+      root.append(el('div', { class: 'pf-empty-ok', text: '✔ 지금 선생님 확인이 필요한 승인대기나 오류 건이 없습니다!' }));
+      return;
+    }
+
+    if (reqAlerts.length) {
+      root.append(el('h3', { class: 'pf-sec-h', text: `📌 요청함 확인 필요 (${reqAlerts.length}건)` }));
+      reqAlerts.forEach(q => root.append(buildRequestCard(q, { showRoomLink: true })));
+    }
+
+    if (roomErrors.length) {
+      root.append(el('h3', { class: 'pf-sec-h', text: `🚨 방 상태 오류 (${roomErrors.length}건)` }));
+      roomErrors.forEach(rm => {
+        root.append(el('div', { class: 'pfreq is-alert' },
+          el('div', { class: 'pfreq-h' },
+            el('b', { text: `${rm.building} (${rm.name})` }),
+            el('span', { class: 'pf-pill st-alert', text: '방 오류' }),
+            el('span', { class: 'pfreq-time', text: rm.lastUpdate || '' })
+          ),
+          el('div', { class: 'pfreq-reply warn', text: rm.statusText || '오류 상태가 보고되었습니다.' }),
+          el('div', { class: 'pfreq-acts' },
+            el('button', { class: 'mini', onclick: () => { closeModal(); callOpenPanel(rm.id); } }, '🚪 해당 방 열기'),
+            el('button', {
+              class: 'mini',
+              onclick: async () => {
+                const txt = PF.buildHandoffText({
+                  from: '선생님',
+                  to: rm.name,
+                  title: `${rm.building} 오류 상태 확인 요청`,
+                  body: `현황판에 '${rm.statusText || '오류'}'가 표시되어 있습니다. 원인과 조치 방법을 확인해 주세요.`
+                });
+                const ok = await copyText(txt);
+                notify(ok ? '📋 오류 확인 요청 문구를 복사했어요' : '복사하지 못했어요');
+              }
+            }, '📋 확인 문구 복사')
+          )
+        ));
+      });
+    }
+  }
+
+  function renderFactoryModal(root) {
+    const ex = PF.summary().exam;
+    const all = ex.items;
+    const match = (item, f) => {
+      if (f === 'all') return true;
+      if (f === 'done' || f === 'in_progress' || f === 'waiting' || f === 'hold') return item.bucket === f;
+      return !item.hold && item.key === f;
+    };
+    const list = all.filter(i => match(i, examFilter));
+
+    root.append(
+      el('h2', { text: '🏭 시험지 8단계 검수 현황' }),
+      el('div', { class: 'pf-kpi-row' },
+        el('div', { class: 'pf-kpi done', onclick: () => { examFilter = 'done'; renderModal(true); } }, el('small', { text: '완전마감' }), el('b', { text: `${ex.done}건` })),
+        el('div', { class: 'pf-kpi prog', onclick: () => { examFilter = 'in_progress'; renderModal(true); } }, el('small', { text: '진행중' }), el('b', { text: `${ex.inProgress}건` })),
+        el('div', { class: 'pf-kpi wait', onclick: () => { examFilter = 'waiting'; renderModal(true); } }, el('small', { text: '대기' }), el('b', { text: `${ex.waiting}건` })),
+        el('div', { class: 'pf-kpi hold', onclick: () => { examFilter = 'hold'; renderModal(true); } }, el('small', { text: '보류' }), el('b', { text: `${ex.hold}건` }))
+      )
+    );
+
+    root.append(el('div', { class: 'pfst' },
+      ...ex.stages.map((label, n) =>
+        el('span', null, label, el('b', { text: `${all.filter(i => i.st[n]).length}/${all.length}` }))
+      )
+    ));
+
+    if (ex.booths.length) {
+      root.append(el('div', { class: 'pfbooth' },
+        ...ex.booths.map(b =>
+          el('span', {
+            title: [b.schedule, b.lastMemo].filter(Boolean).join(' · '),
+            onclick: () => { closeModal(); callOpenPanel('booth_' + b.id); }
+          },
+            el('i', { style: { background: `var(--${b.status === 'working' ? 'work' : b.status === 'waiting' ? 'alert' : 'idle'})` } }),
+            `🐶 ${b.name || ''}`,
+            el('small', { text: b.currentExam || b.lineLabel || '' })
+          )
+        )
+      ));
+    }
+
+    root.append(el('div', { class: 'pff' },
+      ...Object.entries(EXAM_FILTERS).map(([key, label]) =>
+        el('button', {
+          class: 'mini' + (key === examFilter ? ' on' : ''),
+          onclick: () => { examFilter = key; renderModal(true); }
+        }, `${label} ${all.filter(i => match(i, key)).length}`)
+      )
+    ));
+
+    if (!list.length) {
+      root.append(el('p', { class: 'pf-empty', text: '해당 조건의 시험지가 없어요.' }));
+      return;
+    }
+
+    list.forEach(item => {
+      const dots = el('span', { class: 'dots' },
+        ...item.st.map((on, n) => el('i', { class: on ? 'on' : '', title: ex.stages[n], text: String(n + 1) }))
+      );
+      const pendingAuto = PF.findPendingStage8Request(item);
+      const showAutoBtn = item.bucket !== 'done' && !item.hold && (item.key === 'need_claude_qa' || !!item.claudePrompt);
+      const actGroup = el('span', { class: 'pfitem-acts' });
+
+      if (item.claudePrompt) {
+        actGroup.append(el('button', {
+          class: 'mini',
+          onclick: async () => {
+            const ok = await copyText(item.claudePrompt);
+            notify(ok ? '📋 검수 지시문을 복사했어요' : '복사하지 못했어요');
+          }
+        }, '📋 지시문 복사'));
+      }
+
+      if (showAutoBtn) {
+        if (pendingAuto) {
+          actGroup.append(el('button', {
+            class: 'mini pf-btn-autoqa queued',
+            disabled: true,
+            title: `${pendingAuto.reqId} 자동검수 요청이 방간_요청함에 대기 중입니다`
+          }, `⏳ 자동검수 대기 (${pendingAuto.reqId})`));
+        } else {
+          const autoBtn = el('button', {
+            class: 'mini pf-btn-autoqa' + (item.key === 'need_claude_qa' ? ' ready' : ''),
+            disabled: PF.DEMO,
+            title: PF.DEMO
+              ? '체험 모드에서는 PC 자동검수를 등록할 수 없어요'
+              : '집 PC 워커(클로드+코덱스 블라인드 교차검수)에 8단계 자동검수를 맡깁니다',
+            onclick: async () => {
+              const label = `${item.course || ''} ${item.title || ''}`.trim();
+              if (!confirm(`「${label}」 시험지를 집 PC 8단계 무인 블라인드 교차검수(클로드+코덱스)에 맡길까요?`)) return;
+              autoBtn.disabled = true;
+              const orig = autoBtn.textContent;
+              autoBtn.textContent = '등록 중…';
+              try {
+                const res = await PF.queueStage8AutoQa(item);
+                notify(`🤖 ${res.reqId || '요청'} PC 자동검수를 맡겼어요! 결과는 알림함·요청함에서 확인하세요.`);
+                renderModal(true);
+              } catch (e) {
+                notify('자동검수 등록 실패: ' + e.message);
+                autoBtn.disabled = PF.DEMO;
+                autoBtn.textContent = orig;
+              }
+            }
+          }, '🤖 PC 자동검수 맡기기');
+          actGroup.append(autoBtn);
+        }
+      }
+
+      root.append(el('div', { class: 'pfitem' },
+        el('div', null,
+          el('b', { text: `${item.course || ''} ${item.title || ''}`.trim() }),
+          ' ',
+          el('small', { text: `${item.difficulty || ''} · ${item.finalStatus || (item.bucket === 'done' ? '완전마감' : '진행중')}` }),
+          item.memo ? el('small', { class: 'm', text: item.memo }) : null
+        ),
+        dots,
+        actGroup.childElementCount ? actGroup : null
+      ));
     });
   }
-  function factory() {
-    const all = items(), booths = ((PF.state() || {}).examFactory || {}).booths || [];
-    const hit = (i, f) => f === 'all' || (f === 'hold' ? i.hold : i.key === f), list = all.filter(i => hit(i, filter));
-    return `<h2>🏭 시험지 공장 · 8단계</h2>
-      <div class="pfst">${STAGES.map((s, n) => `<span>${s}<b>${all.filter(i => i.st[n]).length}/${all.length}</b></span>`).join('')}</div>
-      <div class="pfbooth">${booths.map(b => `<span data-go="booth_${esc(b.id)}" title="${esc([b.schedule, b.lastMemo].filter(Boolean).join(' · '))}"><i style="background:var(--${b.status === 'working' ? 'work' : b.status === 'waiting' ? 'alert' : 'idle'})"></i>🐶 ${esc(b.name || '')}<small>${esc(b.currentExam || b.lineLabel || '')}</small></span>`).join('')}</div>
-      <div class="pff">${Object.keys(FILTERS).map(f => `<button class="mini${f === filter ? ' on' : ''}" data-f8="${f}">${FILTERS[f]} ${all.filter(i => hit(i, f)).length}</button>`).join('')}</div>
-      ${list.map(i => `<div class="pfitem"><div><b>${esc(i.course || '')} ${esc(i.title || '')}</b> <small>${esc(i.difficulty || '')} · ${esc(i.finalStatus || (i.key === 'done' ? '완전마감' : '진행중'))}</small>${i.memo ? `<small class="m">${esc(i.memo)}</small>` : ''}</div>
-        <span class="dots">${i.st.map((on, n) => `<i class="${on ? 'on' : ''}" title="${STAGES[n]}">${n + 1}</i>`).join('')}</span>${i.claudePrompt ? `<button class="mini" data-copy="${all.indexOf(i)}">📋 지시문 복사</button>` : ''}</div>`).join('') || '<p>해당하는 시험지가 없어요</p>'}`;
-  }
-  function requests() {
-    const q = ((PF.state() || {}).requests || []).slice().sort((a, b) => (b.status === '대기') - (a.status === '대기') || PF.ms(b.createdAt) - PF.ms(a.createdAt));
-    const roomOpts = PF.ROOMS.map(r => `<option value="${esc(r.name)}">${esc(r.building)} (${esc(r.name)})</option>`).join('');
-    return `<h2>📋 방간 요청함</h2>
-      <details class="pfnewreq"><summary>➕ 새 작업 지시 등록 (9개 방 전체 지원)</summary>
-        <label>받는 방<select id="pfReqTo">${roomOpts}</select></label>
-        <label>제목<input id="pfReqTitle" maxlength="100" placeholder="예: [교차검수] 중2 기출 정답 대조"></label>
-        <label>요청 내용<textarea id="pfReqBody" rows="3" placeholder="상세 작업 내용을 입력하세요"></textarea></label>
-        <div class="pff"><button class="mini on" data-newreq="1">📮 요청 등록</button></div>
-      </details>
-      ${q.map(r => `<div class="pfitem" data-go="${esc(r.toId)}"><div><b>${esc(r.reqId)}</b> ${esc(r.title || '')}<small class="m">${esc(r.from || '')} → ${esc(r.to || '')} · ${esc(r.createdAt || '')}</small>${r.reply ? `<small class="m">↳ ${esc(r.reply)}</small>` : ''}</div><span class="pill" style="background:var(--${r.status === '대기' ? 'alert' : r.status === '완료' ? 'work' : 'idle'})">${esc(r.status)}</span></div>`).join('') || '<p>요청이 없어요</p>'}`;
-  }
-  function settings() {
-    const from = PF.get('pfVillage.lastFrom') || 'mypage';
-    return `<h2>🔑 PF 연결 설정</h2><p class="${PF.error() ? 'bad' : ''}">${PF.DEMO ? '체험 화면(예시 자료)입니다.' : PF.error() ? '연결 안 됨: ' + esc(PF.error()) : PF.state() ? '연결됨 · ' + new Date(PF.at()).toLocaleTimeString('ko-KR') + ' 갱신' : '연결하는 중…'}</p>
-      <label>마을 토큰 <small>이 기기에만 저장돼요</small><input id="pfTok" type="password" autocomplete="off" placeholder="${PF.token() ? '저장됨 — 바꿀 때만 입력' : '토큰을 붙여넣으세요'}"></label>
-      <label>API 주소 <small>비우면 기본 주소</small><input id="pfUrl" value="${esc(PF.get('pfVillage.apiUrl'))}" placeholder="기본 주소 사용 중"></label>
-      <label>지시를 보낼 때 「보낸 방」<select id="pfFrom">${PF.ROOMS.map(r => `<option value="${r.id}"${r.id === from ? ' selected' : ''}>${esc(r.building)} (${esc(r.name)})</option>`).join('')}</select></label>
-      <div class="pff"><button class="mini on" data-save="1">저장하고 연결</button><button class="mini" data-clear="1">이 기기에서 토큰 지우기</button></div>`;
-  }
-  async function save() {
-    const url = $('pfUrl').value.trim();
-    if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) { toast('구글 웹앱 주소(/exec)만 쓸 수 있어요'); return; }
-    if ($('pfTok').value.trim()) PF.put('pfVillage.token', $('pfTok').value.trim());
-    PF.put('pfVillage.apiUrl', url); PF.put('pfVillage.lastFrom', $('pfFrom').value);
-    toast('연결하는 중…'); await PF.load(true); poll(true);
-    if (PF.error()) { draw(); toast('연결하지 못했어요: ' + PF.error()); } else { close(); toast('✔ PF 마을에 연결했어요'); }
+
+  function renderRequestsModal(root) {
+    const all = PF.summary().requests.slice().sort((a, b) =>
+      (b.meta.isAlert - a.meta.isAlert) ||
+      (b.meta.isWait - a.meta.isWait) ||
+      (PF.ms(b.createdAt) - PF.ms(a.createdAt))
+    );
+    const match = (r, f) => f === 'all' ? true : f === 'alert' ? r.meta.isAlert : r.status === f;
+    const list = all.filter(r => match(r, reqFilter));
+
+    root.append(
+      el('h2', { text: '📋 방간 요청함' }),
+      el('div', { class: 'pff' },
+        ...Object.entries(REQ_FILTERS).map(([key, label]) =>
+          el('button', {
+            class: 'mini' + (key === reqFilter ? ' on' : ''),
+            onclick: () => { reqFilter = key; renderModal(true); }
+          }, `${label} ${all.filter(r => match(r, key)).length}`)
+        )
+      )
+    );
+
+    if (!list.length) {
+      root.append(el('p', { class: 'pf-empty', text: '해당 조건의 요청이 없어요.' }));
+      return;
+    }
+    list.forEach(r => root.append(buildRequestCard(r, { showRoomLink: true })));
   }
 
+  function renderLinksModal(root) {
+    root.append(
+      el('h2', { text: '🚀 원클릭 바로가기 & 테마' }),
+      el('div', { class: 'pf-quick-grid' },
+        ...QUICK_LINKS.map(item =>
+          el('a', { class: 'pf-quick-card', href: item.href, target: '_blank', rel: 'noopener noreferrer' },
+            el('b', { text: item.label }),
+            el('small', { text: item.desc })
+          )
+        ),
+        el('button', { class: 'pf-quick-card', onclick: openSheetLink },
+          el('b', { text: '📊 현황판 구글 시트' }),
+          el('small', { text: isValidSheetUrl(PF.sheetUrl()) ? '저장된 시트 열기' : '주소 한 번 저장해 두기' })
+        ),
+        el('button', { class: 'pf-quick-card', onclick: () => { closeModal(); if (typeof window.openBackground === 'function') window.openBackground(); } },
+          el('b', { text: '🗓️ 4계절 배경 설정' }),
+          el('small', { text: '봄·여름·가을·겨울·내 그림' })
+        ),
+        el('button', { class: 'pf-quick-card', onclick: () => openModal('settings') },
+          el('b', { text: '🔑 PF 연결 설정' }),
+          el('small', { text: '토큰 · API · 시트 주소 관리' })
+        ),
+        el('button', { class: 'pf-quick-card', onclick: () => { closeModal(); doRefresh(); } },
+          el('b', { text: '🔄 지금 새로고침' }),
+          el('small', { text: '최신 현황판 다시 불러오기' })
+        )
+      )
+    );
+  }
+
+  function renderSettingsModal(root) {
+    const from = PF.get('pfVillage.lastFrom') || 'mypage';
+    const statusMsg = PF.DEMO
+      ? '체험 화면(샘플 자료)으로 실행 중입니다.'
+      : PF.error()
+        ? '연결 안 됨: ' + PF.error()
+        : PF.state()
+          ? '연결됨 · ' + formatClock(PF.at()) + ' 갱신'
+          : '연결하는 중…';
+
+    const tokIn = el('input', { id: 'pfTok', type: 'password', autocomplete: 'off', placeholder: PF.token() ? '저장됨 — 바꿀 때만 입력' : '토큰을 붙여넣으세요' });
+    const urlIn = el('input', { id: 'pfUrl', type: 'url', value: PF.get('pfVillage.apiUrl'), placeholder: '비우면 기본 웹앱 주소 사용' });
+    const sheetIn = el('input', { id: 'pfSheetUrl', type: 'url', value: PF.sheetUrl(), placeholder: 'https://docs.google.com/spreadsheets/d/...' });
+    const fromSel = el('select', { id: 'pfFrom' },
+      ...PF.ROOMS.map(r => el('option', { value: r.id, selected: r.id === from, text: `${r.building} (${r.name})` }))
+    );
+
+    root.append(
+      el('h2', { text: '🔑 PF 연결 및 바로가기 설정' }),
+      el('p', { class: PF.error() ? 'bad' : 'ok', text: statusMsg }),
+      el('label', null, '마을 토큰 ', el('small', { text: '이 브라우저에만 저장되며 코드에 기록되지 않아요' }), tokIn),
+      el('label', null, '현황판 구글 시트 주소 ', el('small', { text: '상단 [📊 현황판 시트] 1초 이동 버튼에 연결돼요 (로컬 저장)' }), sheetIn),
+      el('label', null, 'API 웹앱 주소 ', el('small', { text: '비우면 기본 주소 사용 (/exec)' }), urlIn),
+      el('label', null, '요청을 보낼 때 기본 「보낸 방」', fromSel),
+      el('div', { class: 'pff' },
+        el('button', {
+          class: 'mini on',
+          onclick: async () => {
+            const url = urlIn.value.trim();
+            const sUrl = sheetIn.value.trim();
+            if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+              notify('API 주소는 구글 웹앱 주소(/exec)만 쓸 수 있어요');
+              return;
+            }
+            if (sUrl && !isValidSheetUrl(sUrl)) {
+              notify('시트 주소는 https://docs.google.com/spreadsheets/... 형식이어야 해요');
+              return;
+            }
+            if (tokIn.value.trim()) PF.put('pfVillage.token', tokIn.value.trim());
+            PF.put('pfVillage.apiUrl', url);
+            PF.put('pfVillage.sheetUrl', sUrl);
+            PF.put('pfVillage.lastFrom', fromSel.value);
+            renderTopBar();
+            notify('저장 후 연결하는 중…');
+            await PF.load(true);
+            callPoll(true);
+            if (PF.error() && !PF.DEMO) {
+              renderModal(true);
+              notify('연결하지 못했어요: ' + PF.error());
+            } else {
+              closeModal();
+              notify('✔ 설정을 저장하고 연결했어요');
+            }
+          }
+        }, '저장하고 연결'),
+        el('button', {
+          class: 'mini',
+          onclick: () => {
+            if (!confirm('이 브라우저에 저장된 토큰을 지울까요?')) return;
+            PF.put('pfVillage.token', '');
+            PF.load(true).then(() => renderModal(true));
+          }
+        }, '이 기기에서 토큰 지우기')
+      )
+    );
+  }
+
+  // ---------- 이벤트 연결 ----------
   document.addEventListener('click', e => {
-    const t = e.target, b = t.closest('button,[data-go]');
-    if (t === $('pfModal')) return close();
+    const t = e.target;
+    if (t === $('pfModal')) { closeModal(); return; }
+    const lightBtn = t.closest('button[data-light]');
+    if (lightBtn && typeof window.setLightMode === 'function') {
+      window.setLightMode(lightBtn.dataset.light);
+      renderTopBar();
+      return;
+    }
+    const b = t.closest('button[data-pf]');
     if (!b) return;
-    const d = b.dataset;
-    if (d.light && window.setLightMode) { window.setLightMode(d.light); return; }
-    if (d.pf === 'close') close();
-    else if (d.pf === 'refresh') { toast('새로 불러오는 중…'); PF.load(true).then(() => { poll(true); toast(PF.error() ? '못 불러왔어요: ' + PF.error() : '✔ 최신 상태예요'); }); }
-    else if (d.pf) { $('hud').classList.remove('open'); show(d.pf); }
-    else if (d.st && b.closest('#pfBox')) finish(b);
-    else if (d.newreq) createNewReq(b);
-    else if (d.f8) { filter = d.f8; draw(); }
-    else if (d.go !== undefined) { if (d.go) { close(); openPanel(d.go); } }
-    else if (d.save) save();
-    else if (d.clear) { PF.put('pfVillage.token', ''); PF.load(true).then(draw); }
-    else if (d.copy) navigator.clipboard.writeText(items()[+d.copy].claudePrompt).then(() => toast('📋 복사했어요'), () => toast('복사하지 못했어요'));
+    const act = b.dataset.pf;
+    if (act === 'close') closeModal();
+    else if (act === 'refresh') doRefresh();
+    else if (act === 'sheet') { const h = $('hud'); if (h) h.classList.remove('open'); openSheetLink(); }
+    else {
+      const h = $('hud');
+      if (h) h.classList.remove('open');
+      openModal(act);
+    }
   });
-  for (const id of ['pfModal', 'pfBox']) $(id).addEventListener('keydown', e => { if (e.key === 'Escape') close(); e.stopPropagation(); });
+
+  for (const id of ['pfModal', 'pfBox', 'pfComposer']) {
+    const node = $(id);
+    if (!node) continue;
+    node.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && id === 'pfModal') closeModal();
+      e.stopPropagation();
+    });
+  }
 
   window.renderUsage = function () {
-    const box = $('usage'), s = PF.state(); if (!box) return;
-    const all = items(), done = all.filter(i => i.key === 'done').length, pct = all.length ? Math.round(done / all.length * 100) : 0;
-    const wait = ((s || {}).requests || []).filter(q => q.status === '대기').length;
-    const html = s ? `<div class="umini" title="시험지 공장 8단계 보기">🏭<span class="ub"><i style="width:${pct}%;background:var(--work)"></i></span><b>${done}/${all.length}</b><small>대기 요청 ${wait}건</small></div>` : '<div class="umini">🔑 <small>PF 연결 설정이 필요해요</small></div>';
-    box.classList.add('mini');
-    if (box._h !== html) { box.innerHTML = html; box._h = html; box.firstChild.onclick = () => show(s ? 'factory' : 'settings'); }
+    renderTopBar();
   };
+
   let asked = false;
   window.addEventListener('pf-state', () => {
-    for (const k in HIST) delete HIST[k];
-    if (view && view !== 'settings') draw();
-    if (PF.error() && !PF.state() && !asked) { asked = true; show('settings'); }
-    poll(true);
+    const h = getHist();
+    if (h) {
+      for (const k in h) delete h[k];
+    }
+    renderTopBar();
+    drawRoomBox(false);
+    if (modalView) renderModal(false);
+    if (PF.error() && !PF.state() && !PF.DEMO && !asked) {
+      asked = true;
+      openModal('settings');
+    }
+    callPoll(true);
   });
-  setInterval(drawBox, 400);
+
+  let lastOpenId = null;
+  setInterval(() => {
+    const curId = getOpenId();
+    if (curId !== lastOpenId) {
+      lastOpenId = curId;
+      roomTab = 'pending';
+      if (curId) {
+        drawRoomBox(true);
+        renderComposer();
+      }
+    } else if (curId) {
+      drawRoomBox(false);
+    }
+    if (pendingModalRefresh && modalView && !isTypingInside($('pfModalBody'))) {
+      renderModal(true);
+    }
+  }, 350);
+
+  renderTopBar();
 })();

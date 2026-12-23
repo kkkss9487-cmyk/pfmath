@@ -454,9 +454,10 @@ function placeLabels(now){
     const {tag,bub}=p.els;
     const nk=kidsOf(a.id).filter(k=>people.has(k.id)).length;
     const hv=hovId===a.id;
-    // 게임 명패: 왼쪽 상태 점 + 이름 + 부하 수. 상관은 금색 테, 마우스 올린 것은 크게·밝게, 나머지는 살짝 흐리게
+    // 게임 명패: 왼쪽 상태 점 + 이름 + PF 실시간 배지(자동중·대기·확인필요) + 부하 수
     const drawing=Object.values(ART.jobs||{}).some(j=>j.sid===a.id&&(j.state==='drawing'||j.state==='cutting'));
-    const tagHtml=`<i class="sd ${st}"></i>${drawing?'🎨 ':''}${a.guest?'🏘 ':p.visitor?'🌲 ':''}${a.neighborClone?'<span title="이웃 빌리지에 클론이 가 있어요">🏘</span>':''}${nk?'👑 ':''}<span>${esc(short(a.title,16))}</span>${nk?`<b>+${nk}</b>`:''}`;
+    const pfBadges=!a.isBooth?(a.pfAuto?`<em class="pfb run">자동중</em>`:'')+(a.pfPending?`<em class="pfb wait">대기 ${a.pfPending}</em>`:'')+(a.pfAlerts?`<em class="pfb alert">!${a.pfAlerts}</em>`:''):'';
+    const tagHtml=`<i class="sd ${st}"></i>${drawing?'🎨 ':''}${a.guest?'🏘 ':p.visitor?'🌲 ':''}${a.neighborClone?'<span title="이웃 빌리지에 클론이 가 있어요">🏘</span>':''}${nk?'👑 ':''}<span>${esc(short(a.title,16))}</span>${pfBadges}${nk?`<b>+${nk}</b>`:''}`;
     if(tag._html!==tagHtml){tag.innerHTML=tagHtml;tag._html=tagHtml}
     tag.dataset.rid=a.id;if(a.isBooth)tag.dataset.booth='1';else delete tag.dataset.booth;
     tag.className='tag'+(nk?' lead':'')+(hv?' hov':'')+(anyHov&&!hv?' dim':'');
@@ -813,7 +814,7 @@ function renderPanel(){
     av.append(c);
     }
   }
-  document.getElementById('pMeta').innerHTML=`<span class="pill" style="background:${pill[1]}">${pill[0]}</span>${a.inside?'':'<span class="pill" style="background:#8a7a9a">마을 밖</span>'}${a.native?'<span class="pill" style="background:#7b5fb8">마을이 직접 돌림</span>':''}${a.id==='gpt'?'<span class="pill" style="background:#059669">GPT · Codex</span>':a.engine==='codex'?'<span class="pill" style="background:#333">코덱스</span>':a.engine==='gemini'?'<span class="pill" style="background:#4a6fd8">제미나이</span>':''}${a.engine&&a.engine!=='claude'?'':esc(MODEL_NAMES[modelKey(a.model)]||a.model)}${a.effort?' · 노력도 '+esc(EFFORT_NAMES[a.effort]||a.effort):''} · ${a.turns}턴 · ${ago(a.lastActivityAt)}${a.queued?` · 대기 지시 ${a.queued}개`:''}${a.tokens&&a.tokens.week?`<br>🪙 토큰 오늘 <b>${kn(a.tokens.today)}</b> (출력 ${kn(a.tokens.todayOut)}) · 7일 <b>${kn(a.tokens.week)}</b> (출력 ${kn(a.tokens.weekOut)}) · 💰 ${moneyLine(a,true)}`:''}`;
+  document.getElementById('pMeta').innerHTML=`<span class="pill" style="background:${pill[1]}">${pill[0]}</span>${a.inside?'':'<span class="pill" style="background:#8a7a9a">마을 밖</span>'}${a.native?'<span class="pill" style="background:#7b5fb8">마을이 직접 돌림</span>':''}${a.id==='gpt'?'<span class="pill" style="background:#059669">GPT · Codex</span>':a.engine==='codex'?'<span class="pill" style="background:#333">코덱스</span>':a.engine==='gemini'?'<span class="pill" style="background:#4a6fd8">제미나이</span>':''}${a.engine&&a.engine!=='claude'?'':esc(MODEL_NAMES[modelKey(a.model)]||a.model)}${a.effort?' · 노력도 '+esc(EFFORT_NAMES[a.effort]||a.effort):''}${a.turns?` · ${a.turns}턴`:''}${a.lastActivityAt?' · '+ago(a.lastActivityAt):''}${a.queued?` · 대기 요청 ${a.queued}건`:''}${a.tokens&&a.tokens.week?`<br>🪙 토큰 오늘 <b>${kn(a.tokens.today)}</b> (출력 ${kn(a.tokens.todayOut)}) · 7일 <b>${kn(a.tokens.week)}</b> (출력 ${kn(a.tokens.weekOut)}) · 💰 ${moneyLine(a,true)}`:''}`;
   document.getElementById('pInfo').innerHTML=
     (a.summary?`<div class="irow"><span class="ik">📋 요약</span><span class="iv">${esc(clean(a.summary))}</span></div>`:'')+
     (a.doing?`<div class="irow"><span class="ik">🔨 마지막 한 일</span><span class="iv">${esc(a.doing)}</span></div>`:'')+
@@ -858,8 +859,8 @@ function renderPanel(){
   document.getElementById('teamWrap').style.display=nk?'block':'none';
   document.getElementById('teamN').textContent=nk;
   document.getElementById('oNote').textContent=mail.alive
-    ?'우체부가 이 세션에 전달합니다. 일하는 중이면 지금 일이 끝난 뒤 이어서 처리합니다.'
-    :'우체부가 쉬고 있어 보낼 수 없습니다. 클로드 앱에서 「마을 관리소」 세션이 열려 있어야 합니다.';
+    ?'시트 방간_요청함에 바로 등록됩니다.'
+    :'PF 연결 설정에서 토큰을 입력하면 시트에 등록할 수 있습니다.';
 }
 function ago(ms){if(!ms)return'';const m=Math.round((Date.now()-ms)/60000);return m<1?'방금':m<60?m+'분 전':m<1440?Math.round(m/60)+'시간 전':Math.round(m/1440)+'일 전'}
 
