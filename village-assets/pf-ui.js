@@ -646,6 +646,7 @@
         const p = ppl.get(toId);
         if (p) p.wave = performance.now() + 2600;
       }
+      if (window.TEACHER) window.TEACHER.visit(toId, '📜 요청 전달!', 'order');
       notify(`✔ ${res.reqId || '요청'} 시트에 등록했어요!`);
     } catch (e) {
       notify('등록하지 못했어요: ' + e.message);
@@ -835,6 +836,7 @@
               autoBtn.textContent = '등록 중…';
               try {
                 const res = await PF.queueStage8AutoQa(item);
+                if (window.TEACHER) window.TEACHER.visit('claude', '🤖 자동검수 전달!', 'autoqa');
                 notify(`🤖 ${res.reqId || '요청'} PC 자동검수를 맡겼어요! 결과는 알림함·요청함에서 확인하세요.`);
                 renderModal(true);
               } catch (e) {
@@ -1002,6 +1004,7 @@
     if (act === 'close') closeModal();
     else if (act === 'refresh') doRefresh();
     else if (act === 'sheet') { const h = $('hud'); if (h) h.classList.remove('open'); openSheetLink(); }
+    else if (act === 'teacher') { const h = $('hud'); if (h) h.classList.remove('open'); if (window.TEACHER) window.TEACHER.openAvatarPicker(); }
     else {
       const h = $('hud');
       if (h) h.classList.remove('open');

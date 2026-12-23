@@ -126,6 +126,28 @@
 .tag .pfb.alert { background: #ff4d42; color: #fff; box-shadow: 0 0 6px rgba(255, 77, 66, .75); }
 .tag .pfb.run { background: #6fd35a; color: #16360f; }
 
+/* 고해상도 일러스트 배경 스무딩 + 원장님(선생님) 황금 명패·말풍선 */
+canvas#cv.hd-art { image-rendering: auto !important; }
+.tag.pf-teacher-tag {
+  background: linear-gradient(180deg, #f5b942 0%, #c98316 58%, #965b0a 100%);
+  border-color: #fff3b8;
+  color: #fffdf5;
+  text-shadow: 0 1px 0 #4d2a00;
+  box-shadow: 0 2px 0 #4d2a00, 0 0 0 1px #4d2a00, 0 0 12px rgba(255, 211, 90, .6), inset 0 1px 0 rgba(255, 255, 255, .4);
+  cursor: pointer;
+}
+.tag.pf-teacher-tag i { font-style: normal; font-size: 12px; }
+.bubble.pf-teacher-bub {
+  background: #fff9dc;
+  border-color: #c98316;
+  color: #4a2a00;
+  font-weight: bold;
+  box-shadow: 0 2px 0 #c98316, 0 0 14px rgba(255, 211, 90, .65);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.bubble.pf-teacher-bub:after { border-top-color: #c98316; }
+
 /* 4. 4계절 배경 프리셋 & HUD·드로어 빠른 링크 */
 .pfseason-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
 .pfseason-grid button { border: 2px solid var(--line); border-radius: 9px; background: #fff; font: inherit; font-size: 13px; padding: 7px 6px; cursor: pointer; box-shadow: 0 2px 0 var(--line); }

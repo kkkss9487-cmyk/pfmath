@@ -308,7 +308,7 @@ function frame(now){
   const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;
   ctx.setTransform(R,0,0,R,0,0);
   const art=BG.complete&&BG.naturalWidth>0;
-  if(art){ctx.imageSmoothingEnabled=true;ctx.drawImage(BG,0,0,W,H)}else ctx.drawImage(ground,0,0);
+  if(art){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(BG,0,0,W,H)}else ctx.drawImage(ground,0,0);
   const drawables=[];
   if(!art){for(const tr of TREES)drawables.push({y:tr.y,f:()=>drawTree(tr.x,tr.y)});
     drawables.push({y:FOUNT.y+12,f:()=>drawFountain(now)});}
@@ -328,8 +328,10 @@ function frame(now){
     }});
   }
   if(window.PET)PET.tick(dt,now,drawables);     // 마을 고양이 호두 (pet.js)
+  if(window.TEACHER)TEACHER.tick(dt,now,drawables); // 원장님(선생님) 이동형 아바타 (pf-teacher.js)
   drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.f());
   if(window.PET)PET.over(now);
+  if(window.TEACHER)TEACHER.over(now);
   {const lm=effectiveLight();
    if(lm==='night'){ctx.fillStyle='rgba(30,20,70,.36)';ctx.fillRect(0,0,W,H)}
    else if(lm==='sunset'){ctx.fillStyle='rgba(255,135,65,.20)';ctx.fillRect(0,0,W,H)}}
@@ -795,7 +797,7 @@ function renderOutside(){
 let openId=null;
 function openPanel(id){
   {const g=byId(id);if(g&&g.guest){openGuest(g);return}}
-  {const a0=byId(id);if(a0&&a0.locked){toast('촬영 중에는 이 주민의 대화창을 열 수 없어요');return}}if(openId!==id){attach=[];renderAttach()}openId=id;renderPanel();document.getElementById('panel').classList.add('open')}
+  {const a0=byId(id);if(a0&&a0.locked){toast('촬영 중에는 이 주민의 대화창을 열 수 없어요');return}}if(openId!==id){attach=[];renderAttach()}openId=id;renderPanel();document.getElementById('panel').classList.add('open');if(window.TEACHER)window.TEACHER.visit(id,'👋 지시 확인!','check')}
 function closePanel(){openId=null;document.getElementById('panel').classList.remove('open')}
 window.closePanel=closePanel;
 function renderPanel(){
@@ -1462,13 +1464,21 @@ function bossText(t){
 
 
 // ---------- 코덱스 그림 (4계절 자동 배경·주민) ----------
-const SEASON_BG={
+const MAP_CFG=window.PF_MAP_CONFIG||{};
+const SEASON_BG=Object.assign({
+  spring:'assets/village/bg_hd_spring.webp',
+  summer:'assets/village/bg_hd_summer.webp',
+  autumn:'assets/village/bg_hd_autumn.webp',
+  winter:'assets/village/bg_hd_winter.webp',
+  default:'assets/village/bg_hd_spring.webp'
+},MAP_CFG.HD_BACKGROUNDS||{});
+const LEGACY_BG=Object.assign({
   spring:'assets/village/bg_spring.jpg',
   summer:'assets/village/bg_summer.jpg',
   autumn:'assets/village/bg_autumn.jpg',
   winter:'assets/village/bg_winter.jpg',
   default:'village-assets/web/art/background.png'
-};
+},MAP_CFG.LEGACY_BACKGROUNDS||{});
 const SEASON_LABEL={spring:'🌸 봄',summer:'☀️ 여름',autumn:'🍁 가을',winter:'❄️ 겨울',default:'🌿 기본 마을',custom:'🖼️ 내 그림'};
 function detectSeasonByMonth(){
   const m=new Date().getMonth()+1;
@@ -1477,8 +1487,13 @@ function detectSeasonByMonth(){
 let BG_MODE='auto', BG_CUSTOM_URL='';
 try{BG_MODE=localStorage.getItem('pfV4.bgSeason')||'auto';BG_CUSTOM_URL=localStorage.getItem('pfV4.bgCustom')||''}catch(e){}
 const BG=new Image();
-BG.onload=()=>{cv.style.imageRendering='auto'};
-BG.onerror=()=>{if(!String(BG.src).includes('village-assets/web/art/background.png'))BG.src=SEASON_BG.default};
+BG.onload=()=>{cv.style.imageRendering='auto';cv.classList.add('hd-art')};
+BG.onerror=()=>{
+  const cur=String(BG.src||'');
+  const sk=BG_MODE==='auto'?detectSeasonByMonth():BG_MODE;
+  if(cur.includes('bg_hd_')&&LEGACY_BG[sk]){BG.src=LEGACY_BG[sk];return}
+  if(!cur.includes('village-assets/web/art/background.png'))BG.src=LEGACY_BG.default;
+};
 function resolveBgSrc(mode){
   if(mode==='auto')return SEASON_BG[detectSeasonByMonth()];
   if(mode==='custom')return BG_CUSTOM_URL||SEASON_BG[detectSeasonByMonth()];
