@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "revision": "r001",
+  "books": [
+    {
+      "bookId": "rpm-22-m2-2",
+      "title": "22개정 RPM 중2-2",
+      "chip": "RPM 중2-2",
+      "aliases": [
+        "RPM",
+        "알피엠",
+        "R.P.M"
+      ],
+      "courseKeys": [
+        "중2-2"
+      ],
+      "edition": "22개정",
+      "defaultUnit": "number",
+      "bounds": {
+        "number": [
+          1,
+          1008
+        ]
+      },
+      "revision": "r001",
+      "itemCount": 1149
+    }
+  ]
+}
