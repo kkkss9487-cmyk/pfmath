@@ -1,29 +1,48 @@
-// PF 에이전트 마을 — '선생님(원장님)' 이동형 아바타 (pf-teacher.js)
-// 평소 중앙 분수대 광장에서 부드럽게 숨 쉬며 대기하다가,
-// 방 클릭·새 요청 등록·8단계 자동검수 배정 시 마을 돌길을 따라 해당 방 앞으로 걸어가
-// 말풍선("요청 전달!") + 두루마리·반짝임 전달 연출 후 광장으로 자연스럽게 돌아온다.
+// PF 에이전트 마을 — '선생님' 이동형 아바타 (pf-teacher.js)
+// - 방향키(↑↓←→) / WASD 로 마을을 자유롭게 걸어 다닐 수 있다.
+// - 주민 가까이 다가가면 '💬 [Space] ○○에게 말 걸기' 안내가 뜨고, Space/Enter/E 로 바로 대화·지시 전달!
+// - 방 클릭·새 요청·8단계 자동검수 배정 시에도 돌길을 따라 걸어가 두루마리·반짝임 전달 연출을 수행한다.
 (function () {
   'use strict';
 
   const DEFAULT_IMG = 'assets/village/teacher_avatar.png';
   const STORAGE_KEY = 'pfV4.teacherAvatar';
-  const SPEED = 78;           // 걷는 속도 (세계 좌표/초)
-  const DELIVER_MS = 2300;    // 전달 연출 유지 시간
-  const SPRITE_H = 38;        // 마을 주민들과 조화로운 원장님 키
+  const NAME_KEY = 'pfV4.teacherName';
+  const HIDE_TAG_KEY = 'pfV4.teacherHideTag';
+  const SPEED = 82;           // 자동 이동 속도 (세계 좌표/초)
+  const MANUAL_SPEED = 100;   // 키보드 직접 이동 속도 (세계 좌표/초)
+  const DELIVER_MS = 2200;    // 전달 연출 유지 시간
+  const SPRITE_H = 38;        // 마을 주민들과 조화로운 아바타 키
+  const TALK_RADIUS = 50;     // 말 걸기 감지 거리 (세계 좌표)
 
   const CFG = window.PF_MAP_CONFIG || {
     W: 544,
     H: 306,
-    LANDMARKS: { plaza: { x: 274, y: 188 }, fountain: { x: 274, y: 144 }, roadX: 274, roadY: 152 },
+    LANDMARKS: { plaza: { x: 274, y: 188 }, fountain: { x: 274, y: 144 }, pond: { x: 267, y: 254 }, roadX: 274, roadY: 152 },
     buildStonePath: (a, b) => [{ x: b.x, y: b.y }]
   };
 
   const HOME = { x: CFG.LANDMARKS.plaza.x, y: CFG.LANDMARKS.plaza.y };
+  const OBSTACLES = [
+    { x: (CFG.LANDMARKS.fountain && CFG.LANDMARKS.fountain.x) || 274, y: (CFG.LANDMARKS.fountain && CFG.LANDMARKS.fountain.y) || 144, r: 22 },
+    { x: (CFG.LANDMARKS.pond && CFG.LANDMARKS.pond.x) || 267, y: (CFG.LANDMARKS.pond && CFG.LANDMARKS.pond.y) || 254, r: 20 }
+  ];
 
   const avatarImg = new Image();
   let avatarReady = false;
   avatarImg.onload = () => { avatarReady = avatarImg.naturalWidth > 0; };
   avatarImg.onerror = () => { avatarReady = false; };
+
+  function getTeacherName() {
+    try {
+      const v = (localStorage.getItem(NAME_KEY) || '').trim();
+      return v || '선생님';
+    } catch (e) { return '선생님'; }
+  }
+
+  function isTagHidden() {
+    try { return localStorage.getItem(HIDE_TAG_KEY) === '1'; } catch (e) { return false; }
+  }
 
   function loadAvatarSource() {
     let custom = '';
@@ -33,12 +52,13 @@
   }
   loadAvatarSource();
 
-  // 원장님 아바타 상태
+  // 아바타 상태
   const T = {
     x: HOME.x,
     y: HOME.y,
     flip: false,
-    state: 'idle',        // idle | walking_to | delivering | walking_back
+    state: 'idle',        // idle | manual | walking_to | delivering | walking_back
+    returnAfterDeliver: true,
     waypoints: [],
     gait: 0,
     targetId: '',
@@ -47,15 +67,103 @@
     deliverUntil: 0,
     deliverStarted: 0,
     bubbleText: '',
-    kind: 'order',        // order | check | autoqa
+    kind: 'order',        // order | check | autoqa | shop
     queue: [],
     lastIdleLook: 0,
+    nearRoom: null,       // { id, building, x, y, dist }
+    hasMovedManually: false,
     tagEl: null,
-    bubEl: null
+    bubEl: null,
+    promptEl: null,
+    hintEl: null
   };
+
+  // 키보드 입력 상태
+  const keysDown = new Set();
+
+  function keyToDir(e) {
+    const k = e.key;
+    if (k === 'ArrowUp' || k === 'w' || k === 'W') return 'up';
+    if (k === 'ArrowDown' || k === 's' || k === 'S') return 'down';
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') return 'left';
+    if (k === 'ArrowRight' || k === 'd' || k === 'D') return 'right';
+    return '';
+  }
+
+  function isUiBlocked() {
+    const ae = document.activeElement;
+    if (ae && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) return true;
+    const checks = ['pfModal', 'panel', 'outside', 'org'];
+    for (const id of checks) {
+      const node = document.getElementById(id);
+      if (node && node.classList.contains('open')) return true;
+    }
+    const visChecks = ['pfTalkDlg', 'pfTeacherDlg', 'confirm', 'ilchon', 'mailbox', 'csbox'];
+    for (const id of visChecks) {
+      const node = document.getElementById(id);
+      if (node && node.style.display && node.style.display !== 'none') return true;
+    }
+    return false;
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === 'Escape') {
+      const td = document.getElementById('pfTeacherDlg');
+      if (td && td.style.display !== 'none') { td.style.display = 'none'; return; }
+      if (window.PF_UI && typeof window.PF_UI.closeTalk === 'function') window.PF_UI.closeTalk();
+      return;
+    }
+
+    if (isUiBlocked()) return;
+
+    const dir = keyToDir(e);
+    if (dir) {
+      e.preventDefault();
+      keysDown.add(dir);
+      T.hasMovedManually = true;
+      T.waypoints = [];
+      T.queue = [];
+      if (T.state !== 'manual') {
+        T.state = 'manual';
+        T.bubbleText = '';
+      }
+      return;
+    }
+
+    if ((e.key === ' ' || e.key === 'Enter' || e.key === 'e' || e.key === 'E') && T.nearRoom) {
+      e.preventDefault();
+      keysDown.clear();
+      if (T.state === 'manual') T.state = 'idle';
+      T.flip = T.nearRoom.x < T.x;
+      if (window.PF_UI && typeof window.PF_UI.openTalk === 'function') {
+        window.PF_UI.openTalk(T.nearRoom.id);
+      } else if (typeof openPanel === 'function') {
+        openPanel(T.nearRoom.id);
+      }
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    const dir = keyToDir(e);
+    if (dir) keysDown.delete(dir);
+  });
+
+  function clearKeys() { keysDown.clear(); }
+  window.addEventListener('blur', clearKeys);
+  document.addEventListener('visibilitychange', clearKeys);
 
   function getPeopleMap() {
     return typeof people !== 'undefined' ? people : null;
+  }
+
+  function refreshTagAppearance() {
+    if (!T.tagEl) return;
+    const hide = isTagHidden();
+    T.tagEl.style.display = hide ? 'none' : 'flex';
+    const sp = T.tagEl.querySelector('span');
+    if (sp) sp.textContent = getTeacherName();
   }
 
   function ensureOverlayEls() {
@@ -64,14 +172,19 @@
     if (!T.tagEl) {
       const tag = document.createElement('div');
       tag.className = 'tag pf-teacher-tag';
-      tag.title = '원장님 아바타 (클릭해 이미지 변경 · 광장 복귀)';
-      tag.innerHTML = '<i>👑</i><span>원장님</span>';
+      tag.title = '내 아바타 (클릭해 이름·이미지 변경)';
+      const ico = document.createElement('i');
+      ico.textContent = '✨';
+      const sp = document.createElement('span');
+      sp.textContent = getTeacherName();
+      tag.append(ico, sp);
       tag.onclick = e => {
         e.stopPropagation();
         openAvatarPicker();
       };
       ov.appendChild(tag);
       T.tagEl = tag;
+      refreshTagAppearance();
     }
     if (!T.bubEl) {
       const bub = document.createElement('div');
@@ -79,6 +192,29 @@
       bub.style.display = 'none';
       ov.appendChild(bub);
       T.bubEl = bub;
+    }
+    if (!T.promptEl) {
+      const pr = document.createElement('button');
+      pr.type = 'button';
+      pr.id = 'pfTalkPrompt';
+      pr.className = 'pf-talk-prompt';
+      pr.style.display = 'none';
+      pr.onclick = e => {
+        e.stopPropagation();
+        if (T.nearRoom && window.PF_UI && typeof window.PF_UI.openTalk === 'function') {
+          window.PF_UI.openTalk(T.nearRoom.id);
+        }
+      };
+      ov.appendChild(pr);
+      T.promptEl = pr;
+    }
+    if (!T.hintEl) {
+      const hint = document.createElement('div');
+      hint.id = 'pfKeyHint';
+      hint.className = 'pf-key-hint';
+      hint.textContent = '⌨️ 방향키 / WASD 이동 · Space / E 말 걸기';
+      ov.appendChild(hint);
+      T.hintEl = hint;
     }
   }
 
@@ -91,20 +227,62 @@
     return null;
   }
 
+  function findNearestRoom() {
+    const rooms = (window.PF && window.PF.ROOMS) || [];
+    let best = null;
+    for (const r of rooms) {
+      const tc = targetCoords(r.id);
+      if (!tc) continue;
+      const dist = Math.hypot(tc.x - T.x, tc.y - T.y);
+      if (dist <= TALK_RADIUS && (!best || dist < best.dist)) {
+        best = { id: r.id, building: r.building, name: r.name, x: tc.x, y: tc.y, dist };
+      }
+    }
+    return best;
+  }
+
+  function clampAndSlide(nx, ny) {
+    let x = Math.max(16, Math.min(CFG.W - 16, nx));
+    let y = Math.max(28, Math.min(CFG.H - 10, ny));
+    for (const ob of OBSTACLES) {
+      const dx = x - ob.x;
+      const dy = y - ob.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.001 && d < ob.r) {
+        x = ob.x + (dx / d) * ob.r;
+        y = ob.y + (dy / d) * ob.r;
+      }
+    }
+    return { x, y };
+  }
+
   function startMission(mission) {
     const tc = targetCoords(mission.roomId);
     if (!tc) return;
-    // 대상 캐릭터 바로 옆(좌/우 22px)에 마주 서도록 도착점 계산
-    const offsetX = tc.x < CFG.LANDMARKS.roadX ? 24 : -24;
-    const dest = {
-      x: Math.max(22, Math.min(CFG.W - 22, tc.x + offsetX)),
-      y: Math.max(34, Math.min(CFG.H - 12, tc.y + 3))
-    };
+    const distNow = Math.hypot(tc.x - T.x, tc.y - T.y);
     T.targetId = mission.roomId;
     T.targetX = tc.x;
     T.targetY = tc.y;
     T.bubbleText = mission.label || '📜 요청 전달!';
     T.kind = mission.kind || 'order';
+    T.returnAfterDeliver = mission.returnHome !== false;
+
+    // 이미 바로 옆에 서 있으면 제자리에서 바로 전달 연출!
+    if (distNow <= TALK_RADIUS + 14) {
+      T.flip = tc.x < T.x;
+      if (tc.person) tc.person.wave = performance.now() + 2400;
+      T.state = 'delivering';
+      T.deliverStarted = performance.now();
+      T.deliverUntil = T.deliverStarted + DELIVER_MS;
+      T.waypoints = [];
+      return;
+    }
+
+    const offsetX = tc.x < CFG.LANDMARKS.roadX ? 24 : -24;
+    const dest = {
+      x: Math.max(22, Math.min(CFG.W - 22, tc.x + offsetX)),
+      y: Math.max(34, Math.min(CFG.H - 12, tc.y + 3))
+    };
     T.waypoints = CFG.buildStonePath({ x: T.x, y: T.y }, dest);
     T.state = 'walking_to';
     T.gait = 0;
@@ -117,21 +295,23 @@
     T.state = 'walking_back';
   }
 
-  // 외부 호출 API: 방 클릭·새 요청·자동검수 배정 시 원장님이 돌길을 따라 걸어가 전달
-  function visit(roomId, label, kind) {
+  // 외부 호출 API: 방 클릭·새 요청·자동검수·말 걸기 지시 전달
+  function visit(roomId, label, kind, opts) {
     if (!roomId) return;
+    const stayHere = !!(opts && opts.stayHere);
     const mission = {
       roomId,
-      label: label || (kind === 'autoqa' ? '🤖 자동검수 전달!' : kind === 'check' ? '👋 지시 확인!' : '📜 요청 전달!'),
-      kind: kind || 'order'
+      label: label || (kind === 'autoqa' ? '🤖 자동검수 전달!' : kind === 'shop' ? '🛒 쇼핑 지시 전달!' : kind === 'check' ? '👋 지시 확인!' : '📜 요청 전달!'),
+      kind: kind || 'order',
+      returnHome: !stayHere
     };
-    if (T.state === 'idle' || T.state === 'walking_back') {
+    if (T.state === 'idle' || T.state === 'walking_back' || T.state === 'manual') {
       startMission(mission);
     } else {
-      // 현재 진행 중이거나 대기열에 이미 같은 방이 있으면 중복 출동 방지
       if (T.targetId === roomId && (T.state === 'walking_to' || T.state === 'delivering')) {
         T.bubbleText = mission.label;
         T.kind = mission.kind;
+        if (stayHere) T.returnAfterDeliver = false;
         return;
       }
       if (T.queue.length < 4 && !T.queue.some(q => q.roomId === roomId)) {
@@ -161,25 +341,36 @@
     return false;
   }
 
+  function drawNearbyRing(ctx, now) {
+    if (!T.nearRoom || isUiBlocked()) return;
+    const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 211, 90, ${0.55 + pulse * 0.4})`;
+    ctx.fillStyle = `rgba(255, 232, 130, ${0.12 + pulse * 0.08})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(T.nearRoom.x, T.nearRoom.y + 1, 14 + pulse * 2.5, 5.2 + pulse * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawTeacherSprite(ctx, now) {
-    const moving = T.state === 'walking_to' || T.state === 'walking_back';
+    const moving = T.state === 'walking_to' || T.state === 'walking_back' || (T.state === 'manual' && keysDown.size > 0);
     const delivering = T.state === 'delivering';
 
-    // 걷는 통통(bounce) + 살짝 좌우 흔들림 / 대기 중 부드러운 숨쉬기(idle)
-    const hop = moving ? Math.abs(Math.sin(T.gait * 10.5)) * 4.2 : delivering ? Math.abs(Math.sin(now / 220)) * 1.8 : 0;
-    const tilt = moving ? Math.sin(T.gait * 10.5) * 0.065 : 0;
+    const hop = moving ? Math.abs(Math.sin(T.gait * 11)) * 4.2 : delivering ? Math.abs(Math.sin(now / 220)) * 1.8 : 0;
+    const tilt = moving ? Math.sin(T.gait * 11) * 0.065 : 0;
     const breathY = moving ? 1 : 1 + Math.sin(now / 520) * 0.025;
     const breathX = moving ? 1 : 1 - Math.sin(now / 520) * 0.015;
 
     ctx.save();
-    // 발밑 부드러운 그림자 (점프 높이에 맞춰 크기 변화)
     const shScale = Math.max(0.68, 1 - hop * 0.055);
     ctx.fillStyle = 'rgba(42, 28, 18, 0.28)';
     ctx.beginPath();
     ctx.ellipse(T.x, T.y + 1, 10.5 * shScale, 3.6 * shScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 원장님 광장 황금 링(대기/전달 시 은은한 존재감)
     if (delivering) {
       const pulse = 0.5 + 0.5 * Math.sin(now / 150);
       ctx.strokeStyle = `rgba(255, 211, 90, ${0.45 + pulse * 0.45})`;
@@ -201,7 +392,6 @@
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(avatarImg, -w / 2, -h, w, h);
     } else {
-      // 이미지 로딩 전 임시 치비 폴백 (구형 브라우저 호환 roundRect 폴백)
       ctx.fillStyle = '#2d4b8e';
       ctx.beginPath();
       if (typeof ctx.roundRect === 'function') ctx.roundRect(-7, -19, 14, 15, 4);
@@ -219,7 +409,6 @@
     ctx.restore();
   }
 
-  // 두루마리 + 반짝임 전달 연출 (캐릭터들 위에 그림)
   function drawDeliveryFX(ctx, now) {
     if (T.state !== 'delivering') return;
     const p = Math.min(1, (now - T.deliverStarted) / 1400);
@@ -229,13 +418,11 @@
     const sx = T.x;
     const sy = T.y - 22;
 
-    // 포물선 궤적으로 날아가는 황금 두루마리
     const ease = 1 - Math.pow(1 - p, 2);
     const mx = sx + (tx - sx) * ease;
     const my = sy + (ty - sy) * ease - Math.sin(ease * Math.PI) * 18;
 
     ctx.save();
-    // 반짝이 6개 별 입자
     for (let i = 0; i < 6; i++) {
       const ang = (now / 260) + (i * Math.PI) / 3;
       const rad = 7 + Math.sin(now / 160 + i) * 3.5;
@@ -248,7 +435,6 @@
       ctx.fill();
     }
 
-    // 두루마리 본체 (작고 귀여운 황금 문서 — 구형 브라우저 호환)
     ctx.translate(mx, my);
     ctx.rotate(Math.sin(now / 120) * 0.18);
     ctx.fillStyle = '#fff5d6';
@@ -259,7 +445,6 @@
     else ctx.rect(-5.5, -4, 11, 8);
     ctx.fill();
     ctx.stroke();
-    // 빨간 리본
     ctx.fillStyle = '#e8574a';
     ctx.fillRect(-1.2, -4, 2.4, 8);
     ctx.restore();
@@ -286,10 +471,46 @@
         T.bubEl.style.display = 'none';
       }
     }
+
+    if (T.promptEl) {
+      if (T.nearRoom && !isUiBlocked() && T.state !== 'walking_to' && T.state !== 'delivering') {
+        T.promptEl.textContent = `💬 [Space] ${T.nearRoom.building}에게 말 걸기`;
+        T.promptEl.style.display = 'block';
+        T.promptEl.style.left = (T.nearRoom.x * SCALE) + 'px';
+        T.promptEl.style.top = (T.nearRoom.y * SCALE - 44 * SCALE) + 'px';
+        T.promptEl.style.zIndex = '5080';
+      } else {
+        T.promptEl.style.display = 'none';
+      }
+    }
+
+    if (T.hintEl) {
+      T.hintEl.classList.toggle('dim', T.hasMovedManually);
+    }
   }
 
   function tick(dt, now, drawables) {
-    if (T.state === 'walking_to') {
+    // 1) 키보드 직접 이동 처리
+    if (keysDown.size > 0 && !isUiBlocked()) {
+      let vx = 0, vy = 0;
+      if (keysDown.has('left')) vx -= 1;
+      if (keysDown.has('right')) vx += 1;
+      if (keysDown.has('up')) vy -= 1;
+      if (keysDown.has('down')) vy += 1;
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        vx /= len;
+        vy /= len;
+        const next = clampAndSlide(T.x + vx * MANUAL_SPEED * dt, T.y + vy * MANUAL_SPEED * dt);
+        T.x = next.x;
+        T.y = next.y;
+        if (Math.abs(vx) > 0.05) T.flip = vx < 0;
+        T.gait += dt;
+        T.state = 'manual';
+      }
+    } else if (T.state === 'manual') {
+      T.state = 'idle';
+    } else if (T.state === 'walking_to') {
       if (followWaypoints(dt)) {
         const tc = targetCoords(T.targetId);
         if (tc) {
@@ -305,7 +526,8 @@
     } else if (T.state === 'delivering') {
       if (now >= T.deliverUntil) {
         if (T.queue.length) startMission(T.queue.shift());
-        else startReturnHome();
+        else if (T.returnAfterDeliver) startReturnHome();
+        else { T.state = 'idle'; T.bubbleText = ''; }
       }
     } else if (T.state === 'walking_back') {
       if (followWaypoints(dt)) {
@@ -314,17 +536,22 @@
         if (T.queue.length) startMission(T.queue.shift());
       }
     } else {
-      // 광장 대기 중 가끔 자연스럽게 주위 둘러보기
-      if (now - T.lastIdleLook > 5500) {
+      if (now - T.lastIdleLook > 6000) {
         T.lastIdleLook = now;
-        T.flip = !T.flip;
+        if (!T.nearRoom) T.flip = !T.flip;
       }
     }
+
+    // 2) 주변 주민 근접 감지
+    T.nearRoom = findNearestRoom();
 
     drawables.push({
       y: T.y + 0.5,
       f: () => {
-        if (typeof ctx !== 'undefined') drawTeacherSprite(ctx, now);
+        if (typeof ctx !== 'undefined') {
+          drawNearbyRing(ctx, now);
+          drawTeacherSprite(ctx, now);
+        }
       }
     });
   }
@@ -382,7 +609,6 @@
             g.putImageData(idata, 0, 0);
           }
 
-          // 투명 여백 자동 크롭
           const idata2 = g.getImageData(0, 0, w, h);
           const d2 = idata2.data;
           let minX = w, minY = h, maxX = 0, maxY = 0;
@@ -412,7 +638,6 @@
     });
   }
 
-  // 원장님 전용 아바타 교체 모달 (#confirm 을 건드리지 않고 전용 오버레이 사용)
   function ensureTeacherModal() {
     let dlg = document.getElementById('pfTeacherDlg');
     if (!dlg) {
@@ -435,30 +660,60 @@
     box.style.width = 'min(420px, 92vw)';
 
     const h3 = document.createElement('h3');
-    h3.textContent = '👑 원장님(선생님) 아바타 설정';
+    h3.textContent = '👤 내 아바타 설정';
 
     const previewWrap = document.createElement('div');
-    previewWrap.style.cssText = 'display:flex;justify-content:center;align-items:center;padding:12px;background:#f7efe0;border:2px solid var(--line);border-radius:10px;margin:8px 0;min-height:130px';
+    previewWrap.style.cssText = 'display:flex;justify-content:center;align-items:center;padding:12px;background:#f7efe0;border:2px solid var(--line);border-radius:10px;margin:8px 0;min-height:120px';
     const pv = document.createElement('img');
     pv.src = avatarImg.src;
-    pv.style.cssText = 'max-height:120px;max-width:160px;object-fit:contain';
+    pv.style.cssText = 'max-height:110px;max-width:150px;object-fit:contain';
     previewWrap.appendChild(pv);
 
+    // 이름표 입력 + 숨기기 옵션
+    const nameRow = document.createElement('div');
+    nameRow.style.cssText = 'display:flex;gap:6px;align-items:center;margin:6px 0';
+    const nameInp = document.createElement('input');
+    nameInp.type = 'text';
+    nameInp.maxLength = 16;
+    nameInp.value = getTeacherName();
+    nameInp.placeholder = '표시 이름 (예: 선생님)';
+    nameInp.style.cssText = 'flex:1;padding:6px 8px;border:2px solid var(--line);border-radius:8px;font:inherit;font-size:13px';
+    const saveNameBtn = document.createElement('button');
+    saveNameBtn.textContent = '이름 저장';
+    saveNameBtn.style.cssText = 'padding:6px 10px;border:2px solid var(--line);border-radius:8px;background:#ffcf5a;font:inherit;font-size:12.5px;cursor:pointer;font-weight:bold';
+    saveNameBtn.onclick = () => {
+      try { localStorage.setItem(NAME_KEY, nameInp.value.trim() || '선생님'); } catch (e) {}
+      refreshTagAppearance();
+      if (typeof toast === 'function') toast('✔ 아바타 이름을 저장했어요');
+    };
+    nameRow.append(nameInp, saveNameBtn);
+
+    const hideLabel = document.createElement('label');
+    hideLabel.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12.5px;margin:4px 0 8px;cursor:pointer';
+    const hideChk = document.createElement('input');
+    hideChk.type = 'checkbox';
+    hideChk.checked = isTagHidden();
+    hideChk.onchange = () => {
+      try { localStorage.setItem(HIDE_TAG_KEY, hideChk.checked ? '1' : '0'); } catch (e) {}
+      refreshTagAppearance();
+    };
+    hideLabel.append(hideChk, document.createTextNode('아바타 아래 이름표 숨기기'));
+
     const desc = document.createElement('p');
-    desc.style.fontSize = '12.5px';
-    desc.textContent = '선생님 캐릭터 이미지를 고르면 배경을 자동으로 투명 처리해 마을 광장의 원장님 아바타로 바로 교체됩니다.';
+    desc.style.fontSize = '12px';
+    desc.textContent = '방향키(↑↓←→) / WASD로 마을을 걸어 다니고, 주민 앞에서 Space 또는 E를 눌러 바로 지시를 전달할 수 있어요.';
 
     const chkLabel = document.createElement('label');
     chkLabel.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12.5px;margin:6px 0;cursor:pointer';
     const chk = document.createElement('input');
     chk.type = 'checkbox';
     chk.checked = true;
-    chkLabel.append(chk, document.createTextNode('흰색 배경 자동 투명화 (누끼 처리)'));
+    chkLabel.append(chk, document.createTextNode('이미지 선택 시 흰 배경 자동 투명화 (누끼)'));
 
     const fileLabel = document.createElement('label');
     fileLabel.className = 'clip';
     fileLabel.style.cssText = 'display:block;text-align:center;padding:8px;font-weight:bold;background:#ffcf5a';
-    fileLabel.textContent = '🖼️ 선생님 캐릭터 이미지 선택하기';
+    fileLabel.textContent = '🖼️ 내 캐릭터 이미지 선택하기';
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/*';
@@ -470,11 +725,11 @@
 
     const btnRow = document.createElement('div');
     btnRow.className = 'cbtn';
-    const walkTestBtn = document.createElement('button');
-    walkTestBtn.textContent = '🚶 전달 시범 보기';
-    walkTestBtn.onclick = () => {
+    const homeBtn = document.createElement('button');
+    homeBtn.textContent = '⛲ 광장으로 복귀';
+    homeBtn.onclick = () => {
       dlg.style.display = 'none';
-      visit('claude', '📜 요청 전달!', 'order');
+      startReturnHome();
     };
     const resetBtn = document.createElement('button');
     resetBtn.textContent = '기본 아바타로';
@@ -482,12 +737,12 @@
       try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
       loadAvatarSource();
       pv.src = avatarImg.src;
-      if (typeof toast === 'function') toast('👑 기본 원장님 아바타로 되돌렸어요');
+      if (typeof toast === 'function') toast('👤 기본 아바타로 되돌렸어요');
     };
     const closeBtn = document.createElement('button');
     closeBtn.textContent = '닫기';
     closeBtn.onclick = () => { dlg.style.display = 'none'; };
-    btnRow.append(walkTestBtn, resetBtn, closeBtn);
+    btnRow.append(homeBtn, resetBtn, closeBtn);
 
     fileInput.onchange = async () => {
       const f = fileInput.files && fileInput.files[0];
@@ -501,27 +756,27 @@
         avatarImg.src = dataUrl;
         pv.src = dataUrl;
         note.textContent = saved
-          ? '✔ 원장님 아바타가 저장·교체되었어요!'
+          ? '✔ 아바타가 저장·교체되었어요!'
           : '⚠ 브라우저 저장 공간이 부족해 이번 접속에서만 적용돼요.';
-        if (typeof toast === 'function') toast(saved ? '👑 원장님 아바타를 바꿨어요!' : '👑 아바타 적용됨 (이번 접속 한정)');
+        if (typeof toast === 'function') toast(saved ? '👤 아바타를 바꿨어요!' : '👤 아바타 적용됨 (이번 접속 한정)');
       } catch (err) {
         note.textContent = '오류: ' + err.message;
       }
     };
 
-    box.append(h3, previewWrap, desc, chkLabel, fileLabel, note, btnRow);
+    box.append(h3, previewWrap, nameRow, hideLabel, desc, chkLabel, fileLabel, note, btnRow);
     dlg.appendChild(box);
     dlg.style.display = 'flex';
     dlg.onclick = e => { if (e.target === dlg) dlg.style.display = 'none'; };
   }
 
-  // 새 요청/자동검수 도착 시 자동 출동 감지
+  // 새 요청/자동검수 도착 시 자동 출동 감지 (단, 사용자가 직접 걸어가서 방금 보낸 경우는 제외)
   let knownReqIds = null;
   window.addEventListener('pf-state', () => {
     const s = window.PF && window.PF.summary ? window.PF.summary() : null;
     if (!s || !s.ready) return;
     const ids = new Set(s.requests.map(r => r.reqId));
-    if (knownReqIds) {
+    if (knownReqIds && T.state === 'idle' && !T.hasMovedManually) {
       for (const q of s.requests) {
         if (!knownReqIds.has(q.reqId) && q.status === '대기' && q.toId) {
           const isAuto = String(q.title || '').includes('[8단계자동검수]');
@@ -539,6 +794,8 @@
     visit,
     openAvatarPicker,
     returnHome: startReturnHome,
-    state: () => ({ x: T.x, y: T.y, state: T.state, targetId: T.targetId })
+    getName: getTeacherName,
+    nearby: () => T.nearRoom,
+    state: () => ({ x: T.x, y: T.y, state: T.state, targetId: T.targetId, nearRoomId: T.nearRoom ? T.nearRoom.id : '' })
   };
 })();

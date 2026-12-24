@@ -367,12 +367,13 @@
     return j;
   }
 
-  async function createRequest({ fromId, toId, title, body }) {
+  async function createRequest({ fromId, fromName, toId, title, body }) {
     if (DEMO) throw new Error('체험 화면에서는 시트에 등록할 수 없어요');
     const booth = BOOTH_DEFS.find(x => x.id === toId);
     const toRoom = booth ? roomOf('exam') : roomOf(toId);
     if (!toRoom) throw new Error('받는 방을 찾지 못했어요');
     const fromRoom = roomOf(fromId || get('pfVillage.lastFrom') || 'mypage') || ROOMS[0];
+    const fromLabel = fromName ? String(fromName).trim() : fromRoom.name;
     const rawBody = String(body || '').trim();
     const cleanBody = booth ? `[${booth.name}] ${rawBody}` : rawBody;
     const rawTitle = String(title || '').trim() || rawBody.split('\n')[0] || '';
@@ -387,17 +388,18 @@
       const clientNonce = 'pf-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
       const j = await post({
         action: 'create',
-        from: fromRoom.name,
+        from: fromLabel,
         to: toRoom.name,
         title: shortTitle,
         body: cleanBody || shortTitle,
         clientNonce,
         linkPcQueue: false
       });
-      put('pfVillage.lastFrom', fromRoom.id);
+      if (!fromName) put('pfVillage.lastFrom', fromRoom.id);
       const reqId = j.reqId || '';
       const handoffText = buildHandoffText({
         reqId,
+        from: fromLabel,
         fromId: fromRoom.id,
         toId: toRoom.id,
         title: shortTitle,
@@ -423,7 +425,10 @@
       const t = String(q.title || '');
       const b = String(q.body || '');
       if (!t.includes('[8단계자동검수]') && !b.includes('EXAM_TITLE:')) return false;
-      if (targetNo && new RegExp(`^EXAM_NO\\s*:\\s*${targetNo}$`, 'm').test(b)) return true;
+      if (targetNo) {
+        const escNo = targetNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`^EXAM_NO\\s*:\\s*${escNo}$`, 'm').test(b)) return true;
+      }
       return targetKey && normKey(`${t}${b}`).includes(targetKey);
     }) || null;
   }

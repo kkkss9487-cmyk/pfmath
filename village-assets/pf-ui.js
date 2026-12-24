@@ -38,6 +38,105 @@
     { label: '📅 달력', href: 'cal.html', desc: '통합 학사일정 스마트 달력' }
   ];
 
+  // 방별 RPG 말 걸기 프로필 (자동 실행·쇼핑 연동 안내 및 예시 칩)
+  const ROOM_TALK_PROFILES = {
+    mypage: {
+      icon: '💻',
+      autoMode: 'code',
+      badge: '⚡ 집 PC 자동 수정 → 문법 검증 → GitHub 자동 배포',
+      placeholder: '예: 마이페이지 숙제 탭 글씨를 조금 더 키워줘 / 빠른답지 버튼 색상을 파란색으로 바꿔줘',
+      chips: [
+        '마이페이지 버튼 크기·가독성 개선해 줘',
+        '숙제 탭 레이아웃을 모바일에서 더 보기 좋게 다듬어 줘',
+        '마이페이지 화면 오류 점검하고 고쳐 줘'
+      ]
+    },
+    attendance: {
+      icon: '📅',
+      autoMode: 'code',
+      badge: '⚡ 집 PC 자동 수정 → 문법 검증 → GitHub 자동 배포',
+      placeholder: '예: 출석부 상단 버튼 간격 넓혀줘 / 달력에 휴원일 표시가 더 잘 보이게 해줘',
+      chips: [
+        '출석부 버튼 배치·가독성을 개선해 줘',
+        '달력 일정 표시가 한눈에 들어오게 다듬어 줘'
+      ]
+    },
+    designer: {
+      icon: '🎨',
+      autoMode: 'code',
+      badge: '⚡ 집 PC 자동 디자인 수정 → 검증 → GitHub 자동 배포',
+      placeholder: '예: 빌리지 알림 배지를 더 깔끔하게 다듬어 줘 / 마이페이지 카드 여백을 조정해 줘',
+      chips: [
+        '빌리지 화면 배지·말풍선 스타일 다듬어 줘',
+        '마이페이지 카드 색상·여백을 깔끔하게 정리해 줘'
+      ]
+    },
+    daily: {
+      icon: '🛒',
+      autoMode: 'shop',
+      badge: '🛒 AI 상품 비교·추천 + 쿠팡 바로가기 & 집 PC 크롬 열기 (결제는 직접 확인)',
+      placeholder: '예: 27인치 QHD 모니터 30만원대 추천해서 쿠팡 담아줘 / 무선 키보드 가성비 추천해 줘',
+      chips: [
+        '27인치 모니터 가성비 좋은 걸로 추천해서 쿠팡 담아줘',
+        '학원용 무선 마우스·키보드 세트 추천해서 쿠팡 열어줘',
+        '복사용지 A4 대용량 로켓배송 찾아서 쿠팡 담아줘'
+      ]
+    },
+    claude: {
+      icon: '🤖',
+      autoMode: 'code',
+      badge: '⚡ 집 PC 로컬 클로드 무인 자동 실행 → 검증 → 배포',
+      placeholder: '예: pfmath 코드 전체 점검해 줘 / 자동화 워커 기능 추가해 줘',
+      chips: [
+        '최근 커밋 문법·오류 점검해 줘',
+        '마이페이지와 빌리지 연동 상태 확인해 줘'
+      ]
+    },
+    exam: {
+      icon: '📝',
+      autoMode: 'sheet',
+      badge: '📨 시트 등록 + 시험지 공장 전달 문구 생성',
+      placeholder: '예: 중2-1 기출 시험지 제작 우선순위 올려줘',
+      chips: ['시험지 제작 우선순위 조정 요청', '오타·수식 수정 확인 요청']
+    },
+    bank: {
+      icon: '📚',
+      autoMode: 'sheet',
+      badge: '📨 시트 등록 + 문제은행 창고 전달 문구 생성',
+      placeholder: '예: 7단계 완료된 시험지 8단계 검수 올려줘',
+      chips: ['8단계 검수 대상 목록 확인 요청', '시험지 PDF 파일명 정리 확인']
+    },
+    qa: {
+      icon: '🔍',
+      autoMode: 'sheet',
+      badge: '📨 시트 등록 + 시트 검수소 전달 문구 생성',
+      placeholder: '예: 실시간 현황판 수식·링크 깨진 곳 없는지 검수해 줘',
+      chips: ['시트 수식·링크 정합성 검수 요청']
+    },
+    gpt: {
+      icon: '🧪',
+      autoMode: 'sheet',
+      badge: '📨 시트 등록 + 지피티 연구소 교차검수 전달 문구 생성',
+      placeholder: '예: 해당 시험지 해설지 블라인드 교차검수 부탁해',
+      chips: ['해설지 교차검수 요청', '설계 문서 보완 요청']
+    }
+  };
+
+  function buildCoupangSearchUrl(rawText) {
+    const cleaned = String(rawText || '')
+      .replace(/\[(?:쇼핑자동|자동실행)\]/g, '')
+      .replace(/(쿠팡|에서|장바구니|에|담아줘|담기|사줘|구매해줘|구매|주문해줘|추천해서|추천해줘|추천|열어줘|찾아서|찾아줘|해줘|좀|알아서|가능하게)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const q = cleaned || '모니터';
+    return 'https://www.coupang.com/np/search?q=' + encodeURIComponent(q) + '&sorter=saleCountDesc&rocketAll=true';
+  }
+
+  function extractCoupangUrl(text) {
+    const m = String(text || '').match(/https:\/\/www\.coupang\.com\/[^\s)\]"'<>]+/i);
+    return m ? m[0] : '';
+  }
+
   const LIGHT_ORDER = ['day', 'sunset', 'night', 'auto'];
   const LIGHT_LABEL = { day: '☀️ 낮', sunset: '🌅 노을', night: '🌙 밤', auto: '🕒 자동' };
 
@@ -301,6 +400,17 @@
       }
     }
 
+    const coupangUrl = extractCoupangUrl((q.reply || '') + ' ' + (meta.reason || ''));
+    if (coupangUrl) {
+      actions.append(el('a', {
+        class: 'mini pf-btn-coupang',
+        href: coupangUrl,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        title: '추천 상품 쿠팡 페이지를 새 탭에서 바로 엽니다 (결제는 직접 확인)'
+      }, '🛒 쿠팡에서 바로 담기'));
+    }
+
     actions.append(el('button', {
       class: 'mini',
       title: '다른 AI 방에 붙여넣을 전달 문구 복사',
@@ -487,6 +597,15 @@
     const targetLabel = bd ? `시험지 공장 (${bd.name})` : (toRoom ? toRoom.building : id);
     const defaultFrom = PF.get('pfVillage.lastFrom') || 'mypage';
     const isClaudeRoom = id === 'claude';
+    const profile = ROOM_TALK_PROFILES[id] || { autoMode: 'sheet' };
+    const supportsAuto = profile.autoMode === 'code' || profile.autoMode === 'shop';
+    const autoChk = el('input', { type: 'checkbox', id: 'pfCompAuto', checked: supportsAuto });
+    const autoLabel = supportsAuto
+      ? el('label', { class: 'pf-auto-chk' },
+        autoChk,
+        el('span', { text: profile.autoMode === 'shop' ? '🛒 집 PC AI 추천 + 쿠팡 크롬 자동 열기' : '⚡ 집 PC 자동 수정·검증·GitHub 배포 실행' })
+      )
+      : null;
 
     clear(wrap);
 
@@ -563,13 +682,13 @@
       class: 'pf-btn-pri',
       disabled: PF.DEMO,
       title: PF.DEMO ? '체험 모드에서는 시트에 등록할 수 없어요 (전달 문구 복사는 가능)' : '방간_요청함 시트에 새 요청을 바로 등록합니다',
-      onclick: () => submitComposer(id, fromSelect, titleInput, bodyInput, submitBtn)
-    }, PF.DEMO ? '📤 시트 등록 (체험모드 불가)' : isClaudeRoom ? '📤 시트 등록 (워커 자동대기)' : '📤 시트에 바로 등록');
+      onclick: () => submitComposer(id, fromSelect, titleInput, bodyInput, submitBtn, supportsAuto ? autoChk : null)
+    }, PF.DEMO ? '📤 시트 등록 (체험모드 불가)' : (isClaudeRoom || supportsAuto) ? '⚡ 등록 및 PC 자동 실행' : '📤 시트에 바로 등록');
 
     bodyInput.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !PF.DEMO && !composerBusy) {
         e.preventDefault();
-        submitComposer(id, fromSelect, titleInput, bodyInput, submitBtn);
+        submitComposer(id, fromSelect, titleInput, bodyInput, submitBtn, supportsAuto ? autoChk : null);
       }
     });
 
@@ -579,6 +698,7 @@
         el('label', { class: 'pf-comp-from' }, el('span', { text: '보낸 방' }), fromSelect),
         el('span', { class: 'pf-comp-to', text: `→ 받는 방: ${targetLabel}` })
       ),
+      autoLabel,
       tplRow,
       titleInput,
       bodyInput,
@@ -616,14 +736,23 @@
     );
   }
 
-  async function submitComposer(toId, fromSelect, titleInput, bodyInput, submitBtn) {
+  async function submitComposer(toId, fromSelect, titleInput, bodyInput, submitBtn, autoChk) {
     if (composerBusy || PF.DEMO) return;
-    const title = titleInput.value.trim();
+    let title = titleInput.value.trim();
     const body = bodyInput.value.trim();
     if (!title && !body) {
       notify('요청 제목이나 내용을 입력해 주세요');
       bodyInput.focus();
       return;
+    }
+    const profile = ROOM_TALK_PROFILES[toId] || { autoMode: 'sheet' };
+    if (autoChk && autoChk.checked) {
+      const baseTitle = title || body.split('\n')[0].trim();
+      if (profile.autoMode === 'shop' && !baseTitle.includes('[쇼핑자동]')) {
+        title = '[쇼핑자동] ' + baseTitle;
+      } else if (profile.autoMode === 'code' && toId !== 'claude' && !baseTitle.includes('[자동실행]')) {
+        title = '[자동실행] ' + baseTitle;
+      }
     }
     const warnings = PF.detectSensitiveText(title + '\n' + body);
     if (warnings.length && !confirm(`주의 사항이 감지되었습니다:\n- ${warnings.join('\n- ')}\n\n그래도 시트에 등록할까요?`)) {
@@ -646,7 +775,10 @@
         const p = ppl.get(toId);
         if (p) p.wave = performance.now() + 2600;
       }
-      if (window.TEACHER) window.TEACHER.visit(toId, '📜 요청 전달!', 'order');
+      if (window.TEACHER) {
+        const kind = profile.autoMode === 'shop' ? 'shop' : 'order';
+        window.TEACHER.visit(toId, kind === 'shop' ? '🛒 쇼핑 지시 전달!' : '📜 요청 전달!', kind);
+      }
       notify(`✔ ${res.reqId || '요청'} 시트에 등록했어요!`);
     } catch (e) {
       notify('등록하지 못했어요: ' + e.message);
@@ -655,6 +787,179 @@
       submitBtn.disabled = PF.DEMO;
       submitBtn.textContent = origText;
     }
+  }
+
+  // ---------- 3.5. RPG 말 걸기 대화창 (#pfTalkDlg) ----------
+  let talkRoomId = '';
+  let talkBusy = false;
+
+  function ensureTalkModal() {
+    let dlg = $('pfTalkDlg');
+    if (!dlg) {
+      dlg = document.createElement('div');
+      dlg.id = 'pfTalkDlg';
+      dlg.className = 'pf-talk-overlay';
+      dlg.style.display = 'none';
+      dlg.addEventListener('click', e => { if (e.target === dlg) closeTalk(); });
+      document.body.appendChild(dlg);
+    }
+    return dlg;
+  }
+
+  function closeTalk() {
+    talkRoomId = '';
+    const dlg = $('pfTalkDlg');
+    if (dlg) dlg.style.display = 'none';
+  }
+
+  function openTalk(roomId) {
+    const room = PF.roomOf(roomId);
+    if (!room) return;
+    talkRoomId = room.id;
+    const prof = ROOM_TALK_PROFILES[room.id] || {
+      icon: '💬',
+      autoMode: 'sheet',
+      badge: '📨 시트 등록 + AI 전달 문구 생성',
+      placeholder: `${room.building}에 전달할 지시를 입력하세요`,
+      chips: []
+    };
+    const isAuto = prof.autoMode === 'code' || prof.autoMode === 'shop';
+    const dlg = ensureTalkModal();
+    clear(dlg);
+
+    const ta = el('textarea', {
+      id: 'pfTalkInput',
+      rows: '3',
+      placeholder: prof.placeholder
+    });
+    const warnEl = el('div', { class: 'pf-warn-box', style: { display: 'none' } });
+    const autoChk = el('input', { type: 'checkbox', checked: isAuto });
+    const statusNote = el('div', { class: 'pf-talk-note' });
+
+    function refreshWarn() {
+      const ws = PF.detectSensitiveText(ta.value);
+      clear(warnEl);
+      if (!ws.length) { warnEl.style.display = 'none'; return; }
+      warnEl.style.display = 'block';
+      ws.forEach(w => warnEl.append(el('div', { text: '⚠ ' + w })));
+    }
+    ta.addEventListener('input', refreshWarn);
+
+    const sendBtn = el('button', {
+      type: 'button',
+      class: 'pf-btn-pri',
+      disabled: PF.DEMO,
+      onclick: () => submitTalk()
+    }, PF.DEMO ? '체험모드 등록 불가' : prof.autoMode === 'shop' ? '🛒 AI 추천·쿠팡 담기 지시' : prof.autoMode === 'code' ? '⚡ 자동 수정·배포 지시' : '📜 지시 전달');
+
+    async function submitTalk() {
+      if (talkBusy || PF.DEMO) return;
+      const raw = ta.value.trim();
+      if (!raw) {
+        notify('전달할 말을 먼저 입력해 주세요');
+        ta.focus();
+        return;
+      }
+      const ws = PF.detectSensitiveText(raw);
+      if (ws.length && !confirm(`주의 사항이 감지되었습니다:\n- ${ws.join('\n- ')}\n\n그래도 전달할까요?`)) return;
+
+      const firstLine = raw.split('\n')[0].trim();
+      let title = firstLine;
+      if (isAuto && autoChk.checked) {
+        if (prof.autoMode === 'shop' && !title.includes('[쇼핑자동]')) title = '[쇼핑자동] ' + title;
+        else if (prof.autoMode === 'code' && room.id !== 'claude' && !title.includes('[자동실행]')) title = '[자동실행] ' + title;
+      }
+
+      talkBusy = true;
+      const orig = sendBtn.textContent;
+      sendBtn.disabled = true;
+      sendBtn.textContent = '전달 중…';
+      try {
+        const sender = (window.TEACHER && window.TEACHER.getName) ? window.TEACHER.getName() : '선생님';
+        const res = await PF.createRequest({ fromName: sender, toId: room.id, title, body: raw });
+        closeTalk();
+        if (window.TEACHER) {
+          const kind = prof.autoMode === 'shop' ? 'shop' : 'order';
+          const lbl = prof.autoMode === 'shop' ? '🛒 쇼핑 지시 전달!' : prof.autoMode === 'code' ? '⚡ 수정 지시 전달!' : '📜 말 전달 완료!';
+          window.TEACHER.visit(room.id, lbl, kind, { stayHere: true });
+        }
+        const ppl = getPeople();
+        if (ppl && ppl.get(room.id)) ppl.get(room.id).wave = performance.now() + 2600;
+        notify(isAuto && autoChk.checked
+          ? `✔ ${res.reqId || '지시'} 전달 완료! 집 PC 워커가 5분 안에 자동 실행합니다.`
+          : `✔ ${res.reqId || '지시'} 전달 완료!`);
+      } catch (err) {
+        statusNote.textContent = '전달 실패: ' + err.message;
+      } finally {
+        talkBusy = false;
+        sendBtn.disabled = PF.DEMO;
+        sendBtn.textContent = orig;
+      }
+    }
+
+    ta.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { closeTalk(); return; }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitTalk();
+      }
+    });
+
+    const acts = el('div', { class: 'pf-talk-acts' });
+    if (prof.autoMode === 'shop') {
+      acts.append(el('button', {
+        type: 'button',
+        class: 'pf-btn-coupang',
+        onclick: () => {
+          const url = buildCoupangSearchUrl(ta.value.trim() || '모니터');
+          window.open(url, '_blank', 'noopener,noreferrer');
+          notify('🛒 쿠팡 검색 페이지를 새 탭으로 열었어요');
+        }
+      }, '🛒 쿠팡 바로 검색'));
+    }
+    acts.append(
+      el('button', {
+        type: 'button',
+        class: 'pf-btn-sec',
+        onclick: () => { closeTalk(); callOpenPanel(room.id); }
+      }, '📋 방 상세 보기'),
+      sendBtn
+    );
+
+    const card = el('div', { class: 'pf-talk-box' },
+      el('div', { class: 'pf-talk-head' },
+        el('div', { class: 'pf-talk-title' },
+          el('span', { class: 'pf-talk-ico', text: prof.icon }),
+          el('div', null,
+            el('h3', { text: `${room.building}에게 말 걸기` }),
+            el('small', { text: room.name })
+          )
+        ),
+        el('button', { type: 'button', class: 'pf-talk-close', title: '닫기 (Esc)', onclick: closeTalk }, '×')
+      ),
+      el('div', { class: 'pf-talk-badge mode-' + prof.autoMode, text: prof.badge }),
+      prof.chips && prof.chips.length ? el('div', { class: 'pf-talk-chips' },
+        ...prof.chips.map(ch => el('button', {
+          type: 'button',
+          class: 'mini',
+          onclick: () => { ta.value = ch; refreshWarn(); ta.focus(); }
+        }, ch))
+      ) : null,
+      ta,
+      isAuto ? el('label', { class: 'pf-auto-chk' },
+        autoChk,
+        el('span', { text: prof.autoMode === 'shop' ? '집 PC가 상품 추천표 작성 + 크롬으로 쿠팡 열기 (결제는 직접 확인)' : '집 PC가 코드 수정 → 문법 검증 → GitHub 자동 배포 실행' })
+      ) : null,
+      warnEl,
+      statusNote,
+      acts
+    );
+
+    dlg.appendChild(card);
+    dlg.style.display = 'flex';
+    setTimeout(() => ta.focus(), 30);
   }
 
   // ---------- 4. 모달 (알림함 · 시험지 8단계 · 방간 요청함 · 바로가기 · 설정) ----------
@@ -1059,5 +1364,6 @@
     }
   }, 350);
 
+  window.PF_UI = { openTalk, closeTalk, openModal, closeModal };
   renderTopBar();
 })();
