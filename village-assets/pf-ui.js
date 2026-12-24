@@ -115,12 +115,74 @@
     },
     gpt: {
       icon: '🧪',
-      autoMode: 'sheet',
-      badge: '📨 시트 등록 + 지피티 연구소 교차검수 전달 문구 생성',
-      placeholder: '예: 해당 시험지 해설지 블라인드 교차검수 부탁해',
-      chips: ['해설지 교차검수 요청', '설계 문서 보완 요청']
+      autoMode: 'gpt',
+      badge: '🧪 집 PC 지피티(Codex) 자동 실행 → 결과 회신',
+      placeholder: '예: 지피티 할 일 브리핑해 줘 / 이 사진 보고 개선점 알려 줘 (Ctrl+V 사진 첨부 가능)',
+      chips: ['할 일·진행 상태 브리핑해 줘', '해설지 교차검수 요청', '설계·구조 개선안 제안해 줘']
     }
   };
+
+  function parseBodyAndImage(body) {
+    const raw = String(body || '');
+    const m = raw.match(/\[PF_IMAGE_B64\](data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+)\[\/PF_IMAGE_B64\]/);
+    if (!m) return { text: raw, imgDataUrl: '' };
+    const text = raw.replace(m[0], '').trim();
+    return { text, imgDataUrl: m[1] };
+  }
+
+  function compressImageForSheet(fileOrBlob) {
+    return new Promise((resolve, reject) => {
+      if (fileOrBlob && fileOrBlob.size > 15 * 1024 * 1024) {
+        reject(new Error('15MB 이하의 사진만 첨부할 수 있어요'));
+        return;
+      }
+      const objUrl = URL.createObjectURL(fileOrBlob);
+      const cleanup = () => { try { URL.revokeObjectURL(objUrl); } catch (e) {} };
+      const img = new Image();
+      img.onerror = () => { cleanup(); reject(new Error('올바른 이미지 파일이 아니에요')); };
+      img.onload = () => {
+        try {
+          const nw = img.naturalWidth || 0, nh = img.naturalHeight || 0;
+          if (!nw || !nh || nw * nh > 40000000) {
+            cleanup();
+            reject(new Error('해상도가 너무 큰 사진이에요 (4,000만 화소 이하만 가능)'));
+            return;
+          }
+          const tiers = [
+            { maxSide: 640, q: 0.68 },
+            { maxSide: 480, q: 0.56 },
+            { maxSide: 360, q: 0.46 }
+          ];
+          let out = '';
+          for (const t of tiers) {
+            const sc = Math.min(1, t.maxSide / Math.max(nw, nh));
+            const w = Math.max(1, Math.round(nw * sc));
+            const h = Math.max(1, Math.round(nh * sc));
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            const g = c.getContext('2d');
+            if (!g) throw new Error('이미지 캔버스를 열지 못했어요');
+            g.fillStyle = '#ffffff';
+            g.fillRect(0, 0, w, h);
+            g.drawImage(img, 0, 0, w, h);
+            out = c.toDataURL('image/jpeg', t.q);
+            if (out.length <= 22000) break;
+          }
+          cleanup();
+          if (!out || out.length > 32000) {
+            reject(new Error('사진 용량이 너무 커서 압축에 실패했어요'));
+            return;
+          }
+          resolve(out);
+        } catch (err) {
+          cleanup();
+          reject(err instanceof Error ? err : new Error('사진 압축 중 오류가 났어요'));
+        }
+      };
+      img.src = objUrl;
+    });
+  }
 
   function buildCoupangSearchUrl(rawText) {
     const cleaned = String(rawText || '')
@@ -364,7 +426,13 @@
     card.append(head, titleEl, routeEl);
 
     if (q.body && q.body !== q.title) {
-      card.append(el('div', { class: 'pfreq-body', text: q.body }));
+      const parsedBody = parseBodyAndImage(q.body);
+      if (parsedBody.text) {
+        card.append(el('div', { class: 'pfreq-body', text: parsedBody.text }));
+      }
+      if (parsedBody.imgDataUrl) {
+        card.append(el('img', { class: 'pfreq-img', src: parsedBody.imgDataUrl, alt: '첨부 사진' }));
+      }
     }
     if (q.reply || meta.reason) {
       card.append(el('div', { class: 'pfreq-reply' + (meta.isAlert ? ' warn' : ''), text: '↳ ' + (q.reply || meta.reason) }));
@@ -832,18 +900,60 @@
       placeholder: `${room.building}에 전달할 지시를 입력하세요`,
       chips: []
     };
-    const isAuto = prof.autoMode === 'code' || prof.autoMode === 'shop';
+    const isAuto = prof.autoMode === 'code' || prof.autoMode === 'shop' || prof.autoMode === 'gpt';
     const dlg = ensureTalkModal();
     clear(dlg);
 
+    let attachedImg = '';
+    let imgBusy = false;
     const ta = el('textarea', {
       id: 'pfTalkInput',
       rows: '3',
-      placeholder: prof.placeholder
+      placeholder: prof.placeholder + ' (↑ 추천문구 선택 · Ctrl+V 사진 첨부)'
     });
     const warnEl = el('div', { class: 'pf-warn-box', style: { display: 'none' } });
     const autoChk = el('input', { type: 'checkbox', checked: isAuto });
     const statusNote = el('div', { class: 'pf-talk-note' });
+    const imgPreviewBar = el('div', { class: 'pf-talk-imgbar', style: { display: 'none' } });
+
+    function renderImgPreview() {
+      clear(imgPreviewBar);
+      if (!attachedImg) {
+        imgPreviewBar.style.display = 'none';
+        return;
+      }
+      imgPreviewBar.style.display = 'flex';
+      imgPreviewBar.append(
+        el('img', { class: 'pf-talk-thumb', src: attachedImg, alt: '첨부 미리보기' }),
+        el('span', { class: 'pf-talk-imgmeta', text: `사진 첨부됨 (${Math.round(attachedImg.length / 1024)}KB)` }),
+        el('button', {
+          type: 'button',
+          class: 'mini',
+          onclick: () => { attachedImg = ''; renderImgPreview(); ta.focus(); }
+        }, '× 제거')
+      );
+    }
+
+    async function handleAttachFile(file) {
+      if (!file || !String(file.type || '').startsWith('image/')) {
+        notify('이미지 파일만 첨부할 수 있어요');
+        return;
+      }
+      imgBusy = true;
+      sendBtn.disabled = true;
+      statusNote.textContent = '사진 압축 중…';
+      try {
+        attachedImg = await compressImageForSheet(file);
+        statusNote.textContent = '';
+        renderImgPreview();
+        notify('🖼️ 사진을 첨부했어요! 전달 시 AI가 직접 확인합니다.');
+      } catch (err) {
+        statusNote.textContent = err.message;
+      } finally {
+        imgBusy = false;
+        sendBtn.disabled = PF.DEMO || talkBusy;
+      }
+    }
 
     function refreshWarn() {
       const ws = PF.detectSensitiveText(ta.value);
@@ -853,31 +963,59 @@
       ws.forEach(w => warnEl.append(el('div', { text: '⚠ ' + w })));
     }
     ta.addEventListener('input', refreshWarn);
+    ta.addEventListener('paste', e => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const blob = it.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            handleAttachFile(blob);
+            return;
+          }
+        }
+      }
+    });
+
+    const imgFileInput = el('input', { type: 'file', accept: 'image/*', hidden: true });
+    imgFileInput.addEventListener('change', () => {
+      const f = imgFileInput.files && imgFileInput.files[0];
+      imgFileInput.value = '';
+      if (f) handleAttachFile(f);
+    });
+    const imgBtn = el('button', {
+      type: 'button',
+      class: 'pf-btn-sec pf-btn-img',
+      title: '스크린샷·사진 첨부 (입력창에 Ctrl+V 붙여넣기도 가능)',
+      onclick: () => imgFileInput.click()
+    }, '🖼️ 사진 첨부');
 
     const sendBtn = el('button', {
       type: 'button',
       class: 'pf-btn-pri',
       disabled: PF.DEMO,
       onclick: () => submitTalk()
-    }, PF.DEMO ? '체험모드 등록 불가' : prof.autoMode === 'shop' ? '🛒 AI 추천·쿠팡 담기 지시' : prof.autoMode === 'code' ? '⚡ 자동 수정·배포 지시' : '📜 지시 전달');
+    }, PF.DEMO ? '체험모드 등록 불가' : prof.autoMode === 'shop' ? '🛒 AI 추천·쿠팡 담기 지시' : prof.autoMode === 'gpt' ? '🧪 지피티 자동 실행 지시' : prof.autoMode === 'code' ? '⚡ 자동 수정·배포 지시' : '📜 지시 전달');
 
     async function submitTalk() {
-      if (talkBusy || PF.DEMO) return;
+      if (talkBusy || imgBusy || PF.DEMO) return;
       const raw = ta.value.trim();
-      if (!raw) {
-        notify('전달할 말을 먼저 입력해 주세요');
+      if (!raw && !attachedImg) {
+        notify('전달할 말이나 사진을 먼저 입력해 주세요');
         ta.focus();
         return;
       }
-      const ws = PF.detectSensitiveText(raw);
+      const textOnly = (raw || '첨부한 사진을 확인해 주세요.').slice(0, 12000);
+      const ws = PF.detectSensitiveText(textOnly);
       if (ws.length && !confirm(`주의 사항이 감지되었습니다:\n- ${ws.join('\n- ')}\n\n그래도 전달할까요?`)) return;
 
-      const firstLine = raw.split('\n')[0].trim();
+      const firstLine = textOnly.split('\n')[0].trim();
       let title = firstLine;
       if (isAuto && autoChk.checked) {
         if (prof.autoMode === 'shop' && !title.includes('[쇼핑자동]')) title = '[쇼핑자동] ' + title;
-        else if (prof.autoMode === 'code' && room.id !== 'claude' && !title.includes('[자동실행]')) title = '[자동실행] ' + title;
+        else if ((prof.autoMode === 'code' || prof.autoMode === 'gpt') && room.id !== 'claude' && !title.includes('[자동실행]')) title = '[자동실행] ' + title;
       }
+      const fullBody = attachedImg ? `${textOnly}\n\n[PF_IMAGE_B64]${attachedImg}[/PF_IMAGE_B64]` : textOnly;
 
       talkBusy = true;
       const orig = sendBtn.textContent;
@@ -885,17 +1023,17 @@
       sendBtn.textContent = '전달 중…';
       try {
         const sender = (window.TEACHER && window.TEACHER.getName) ? window.TEACHER.getName() : '선생님';
-        const res = await PF.createRequest({ fromName: sender, toId: room.id, title, body: raw });
+        const res = await PF.createRequest({ fromName: sender, toId: room.id, title, body: fullBody });
         closeTalk();
         if (window.TEACHER) {
           const kind = prof.autoMode === 'shop' ? 'shop' : 'order';
-          const lbl = prof.autoMode === 'shop' ? '🛒 쇼핑 지시 전달!' : prof.autoMode === 'code' ? '⚡ 수정 지시 전달!' : '📜 말 전달 완료!';
+          const lbl = prof.autoMode === 'shop' ? '🛒 쇼핑 지시 전달!' : prof.autoMode === 'gpt' ? '🧪 지피티 지시 전달!' : prof.autoMode === 'code' ? '⚡ 수정 지시 전달!' : '📜 말 전달 완료!';
           window.TEACHER.visit(room.id, lbl, kind, { stayHere: true });
         }
         const ppl = getPeople();
         if (ppl && ppl.get(room.id)) ppl.get(room.id).wave = performance.now() + 2600;
         notify(isAuto && autoChk.checked
-          ? `✔ ${res.reqId || '지시'} 전달 완료! 집 PC 워커가 5분 안에 자동 실행합니다.`
+          ? `✔ ${res.reqId || '지시'} 전달 완료! 집 PC 워커가 순차적으로 바로 자동 실행합니다.`
           : `✔ ${res.reqId || '지시'} 전달 완료!`);
       } catch (err) {
         statusNote.textContent = '전달 실패: ' + err.message;
@@ -906,10 +1044,50 @@
       }
     }
 
+    // 추천 문구 칩 (↑ 키로 올라가서 ←→ 이동 · Enter 선택 · ↓ 입력창 복귀)
+    const chipBtns = (prof.chips || []).map((ch, idx, arr) => {
+      const b = el('button', {
+        type: 'button',
+        class: 'mini',
+        title: 'Enter/클릭으로 선택 · ←/→ 이동 · ↓ 입력창으로',
+        onclick: () => {
+          ta.value = ch;
+          refreshWarn();
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }
+      }, ch);
+      b.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { closeTalk(); return; }
+        if (e.key === 'ArrowRight') { e.preventDefault(); chipBtns[(idx + 1) % arr.length].focus(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); chipBtns[(idx - 1 + arr.length) % arr.length].focus(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); ta.focus(); }
+        else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          ta.value = ch;
+          refreshWarn();
+          setTimeout(() => {
+            ta.focus();
+            ta.setSelectionRange(ta.value.length, ta.value.length);
+          }, 0);
+        }
+      });
+      return b;
+    });
+
     ta.addEventListener('keydown', e => {
       e.stopPropagation();
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') { closeTalk(); return; }
+      if (e.key === 'ArrowUp' && chipBtns.length > 0) {
+        const beforeCursor = ta.value.slice(0, ta.selectionStart || 0);
+        if (beforeCursor.indexOf('\n') === -1) {
+          e.preventDefault();
+          chipBtns[0].focus();
+          return;
+        }
+      }
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         submitTalk();
@@ -917,6 +1095,7 @@
     });
 
     const acts = el('div', { class: 'pf-talk-acts' });
+    acts.append(imgFileInput, imgBtn);
     if (prof.autoMode === 'shop') {
       acts.append(el('button', {
         type: 'button',
@@ -949,22 +1128,33 @@
         el('button', { type: 'button', class: 'pf-talk-close', title: '닫기 (Esc)', onclick: closeTalk }, '×')
       ),
       el('div', { class: 'pf-talk-badge mode-' + prof.autoMode, text: prof.badge }),
-      prof.chips && prof.chips.length ? el('div', { class: 'pf-talk-chips' },
-        ...prof.chips.map(ch => el('button', {
-          type: 'button',
-          class: 'mini',
-          onclick: () => { ta.value = ch; refreshWarn(); ta.focus(); }
-        }, ch))
-      ) : null,
+      chipBtns.length ? el('div', { class: 'pf-talk-chips', 'aria-label': '추천 문구 (↑ 키로 선택)' }, ...chipBtns) : null,
       ta,
+      imgPreviewBar,
       isAuto ? el('label', { class: 'pf-auto-chk' },
         autoChk,
-        el('span', { text: prof.autoMode === 'shop' ? '집 PC가 상품 추천표 작성 + 크롬으로 쿠팡 열기 (결제는 직접 확인)' : '집 PC가 코드 수정 → 문법 검증 → GitHub 자동 배포 실행' })
+        el('span', {
+          text: prof.autoMode === 'shop'
+            ? '집 PC(클로드)가 상품 추천표 작성 + 크롬으로 쿠팡 열기 (결제는 직접 확인)'
+            : prof.autoMode === 'gpt'
+              ? '집 PC 지피티(Codex)가 자동 실행해 결과 회신'
+              : '집 PC 클로드가 코드 수정 → 문법 검증 → GitHub 자동 배포 실행'
+        })
       ) : null,
       warnEl,
       statusNote,
       acts
     );
+
+    // 드래그 앤 드롭 사진 첨부 지원
+    card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drag-over'); });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+    card.addEventListener('drop', e => {
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleAttachFile(f);
+    });
 
     dlg.appendChild(card);
     dlg.style.display = 'flex';

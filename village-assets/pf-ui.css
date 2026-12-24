@@ -372,9 +372,40 @@ canvas#cv.hd-art { image-rendering: auto !important; }
 }
 .pf-talk-badge.mode-code { background: #e8f1ff; border-color: #4f7fd1; color: #1b3f82; }
 .pf-talk-badge.mode-shop { background: #fff0e6; border-color: #e66b2c; color: #8c2d05; }
+.pf-talk-badge.mode-gpt { background: #e8f7f1; border-color: #2f9b76; color: #124f3a; }
 .pf-talk-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.pf-talk-chips .mini { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; background: #fff; border: 1.5px solid #c9a56a; cursor: pointer; }
-.pf-talk-chips .mini:hover { background: #ffe9a8; }
+.pf-talk-chips .mini { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: #fff; border: 1.5px solid #c9a56a; cursor: pointer; transition: transform .1s, background .1s; }
+.pf-talk-chips .mini:hover,
+.pf-talk-chips .mini:focus {
+  outline: none;
+  background: #ffe078;
+  border-color: #7a5233;
+  box-shadow: 0 0 0 3px rgba(255, 207, 90, 0.55);
+  transform: translateY(-1px);
+  font-weight: bold;
+}
+.pf-talk-box.drag-over { border-color: #2f62c8; background: #f2f7ff; }
+.pf-talk-imgbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #f7efe0;
+  border: 1.5px dashed #b58d5a;
+}
+.pf-talk-thumb { max-height: 54px; max-width: 96px; border-radius: 6px; border: 1.5px solid var(--line, #7a5233); object-fit: cover; }
+.pf-talk-imgmeta { font-size: 12px; color: #5a3c1f; flex: 1; }
+.pfreq-img {
+  display: block;
+  max-width: 240px;
+  max-height: 150px;
+  margin-top: 6px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line, #7a5233);
+  object-fit: contain;
+  background: #fff;
+}
 .pf-talk-box textarea {
   width: 100%;
   border: 2px solid var(--line, #7a5233);
