@@ -1060,10 +1060,20 @@
       b.addEventListener('keydown', e => {
         e.stopPropagation();
         if (e.key === 'Escape') { closeTalk(); return; }
-        if (e.key === 'ArrowRight') { e.preventDefault(); chipBtns[(idx + 1) % arr.length].focus(); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); chipBtns[(idx - 1 + arr.length) % arr.length].focus(); }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); ta.focus(); }
-        else if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          chipBtns[(idx + 1) % arr.length].focus();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          chipBtns[(idx - 1 + arr.length) % arr.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          chipBtns[idx > 0 ? idx - 1 : arr.length - 1].focus();
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (idx < arr.length - 1) chipBtns[idx + 1].focus();
+          else ta.focus();
+        } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           ta.value = ch;
           refreshWarn();
@@ -1084,7 +1094,7 @@
         const beforeCursor = ta.value.slice(0, ta.selectionStart || 0);
         if (beforeCursor.indexOf('\n') === -1) {
           e.preventDefault();
-          chipBtns[0].focus();
+          chipBtns[chipBtns.length - 1].focus();
           return;
         }
       }
