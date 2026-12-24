@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": "r001",
+  "revision": "r002",
   "books": [
     {
       "bookId": "rpm-22-m2-2",
@@ -20,9 +20,13 @@
         "number": [
           1,
           1008
+        ],
+        "page": [
+          9,
+          166
         ]
       },
-      "revision": "r001",
+      "revision": "r002",
       "itemCount": 1149
     }
   ]
