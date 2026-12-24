@@ -120,7 +120,10 @@
     } finally { clearTimeout(t); }
   }
 
-  const apiUrl = () => get('pfVillage.apiUrl').trim() || API;
+  const apiUrl = () => {
+    const raw = get('pfVillage.apiUrl').trim();
+    return /^https:\/\/script\.google\.com\//.test(raw) ? raw : API;
+  };
   const token = () => get('pfVillage.token').trim();
   const sheetUrl = () => get('pfVillage.sheetUrl').trim();
 
@@ -205,7 +208,7 @@
     const isAutoRetryable = !lock.locked && isWait && !isQaResult && (
       isStaleAuto ||
       isErrorReply ||
-      (isApprovalWait && /(Reached max turns|시간 초과|네트워크 오류|워커 실행 오류|로컬 클로드 중단|로컬 클로드 실행 오류|응답이 비어|PDF 후보 겹침|git push 실패)/i.test(reply))
+      (isApprovalWait && /(\[E:(?:CLI_ERR|TIMEOUT|NET_ERR|GIT_PUSH|EMPTY_OUT|QA_PARSE)\]|Reached max turns|시간 초과|네트워크 오류|워커 실행 오류|로컬 클로드 중단|로컬 클로드 실행 오류|응답이 비어|PDF 후보 겹침|git push 실패)/i.test(reply))
     );
 
     let kind = 'normal';
@@ -353,6 +356,15 @@
         if (seen) for (const q of reqs) if (!seen.has(q.reqId)) fresh[q.reqId] = Date.now();
         seen = new Set(reqs.map(q => q.reqId));
         state = { ...j, requests: reqs };
+        // 서버 현황 동기화 시 이미 완료·취소·사라진 8단계 로컬 예약 기록 자동 정리
+        if (queuedStage8.size) {
+          for (const [k, qId] of [...queuedStage8.entries()]) {
+            const matchReq = reqs.find(r => r.reqId === qId);
+            if ((matchReq && matchReq.status !== '대기') || (!matchReq && qId !== '등록중')) {
+              queuedStage8.delete(k);
+            }
+          }
+        }
         error = '';
         stateVer++;
       } catch (e) {
@@ -450,7 +462,7 @@
     const course = String(item.course || '').trim();
     const examTitle = String(item.title || '').trim();
     const localKey = `${String(item.no || '').trim()}|${normKey(`${course}${examTitle}`)}`;
-    const reqTitle = `[8단계자동검수] ${course} ${examTitle}`.trim();
+    const reqTitle = `[우선][8단계자동검수] ${course} ${examTitle}`.trim();
     const bodyLines = [
       `EXAM_NO: ${item.no || ''}`,
       `COURSE: ${course}`,

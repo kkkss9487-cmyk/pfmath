@@ -43,22 +43,22 @@
     mypage: {
       icon: '💻',
       autoMode: 'code',
-      badge: '⚡ 집 PC 자동 수정 → 문법 검증 → GitHub 자동 배포',
-      placeholder: '예: 마이페이지 숙제 탭 글씨를 조금 더 키워줘 / 빠른답지 버튼 색상을 파란색으로 바꿔줘',
+      badge: '⚡ 집 PC 자동 수정 → 문법 검증 → GitHub 자동 배포 (pfmath 진입/CSS 영역)',
+      placeholder: '예: 마이페이지 시작 화면 버튼 크기 키워줘 / 카드 테두리·여백 다듬어 줘 (※ 숙제·성적 내부 탭은 Apps Script 별도 반영)',
       chips: [
-        '마이페이지 버튼 크기·가독성 개선해 줘',
-        '숙제 탭 레이아웃을 모바일에서 더 보기 좋게 다듬어 줘',
-        '마이페이지 화면 오류 점검하고 고쳐 줘'
+        '마이페이지 시작 화면 버튼 크기·가독성 개선해 줘',
+        '마이페이지 공용 CSS 카드 테두리·여백 다듬어 줘',
+        '마이페이지 진입 화면 오류 점검하고 고쳐 줘'
       ]
     },
     attendance: {
       icon: '📅',
       autoMode: 'code',
-      badge: '⚡ 집 PC 자동 수정 → 문법 검증 → GitHub 자동 배포',
-      placeholder: '예: 출석부 상단 버튼 간격 넓혀줘 / 달력에 휴원일 표시가 더 잘 보이게 해줘',
+      badge: '⚡ 집 PC 자동 수정 → 문법 검증 → GitHub 자동 배포 (pfmath 출석·달력 래퍼)',
+      placeholder: '예: 출석부 화면 버튼 간격 넓혀줘 / 달력 로딩 안내 문구 다듬어 줘',
       chips: [
         '출석부 버튼 배치·가독성을 개선해 줘',
-        '달력 일정 표시가 한눈에 들어오게 다듬어 줘'
+        '달력 진입 화면 안내·여백을 깔끔하게 다듬어 줘'
       ]
     },
     designer: {
@@ -675,7 +675,7 @@
     const defaultFrom = PF.get('pfVillage.lastFrom') || 'mypage';
     const isClaudeRoom = id === 'claude';
     const profile = ROOM_TALK_PROFILES[id] || { autoMode: 'sheet' };
-    const supportsAuto = profile.autoMode === 'code' || profile.autoMode === 'shop';
+    const supportsAuto = profile.autoMode === 'code' || profile.autoMode === 'shop' || profile.autoMode === 'gpt';
     const autoChk = el('input', { type: 'checkbox', id: 'pfCompAuto', checked: supportsAuto });
     const autoLabel = supportsAuto
       ? el('label', { class: 'pf-auto-chk' },
@@ -827,7 +827,7 @@
       const baseTitle = title || body.split('\n')[0].trim();
       if (profile.autoMode === 'shop' && !baseTitle.includes('[쇼핑자동]')) {
         title = '[쇼핑자동] ' + baseTitle;
-      } else if (profile.autoMode === 'code' && toId !== 'claude' && !baseTitle.includes('[자동실행]')) {
+      } else if ((profile.autoMode === 'code' || profile.autoMode === 'gpt') && !baseTitle.includes('[자동실행]')) {
         title = '[자동실행] ' + baseTitle;
       }
     }
@@ -1013,7 +1013,7 @@
       let title = firstLine;
       if (isAuto && autoChk.checked) {
         if (prof.autoMode === 'shop' && !title.includes('[쇼핑자동]')) title = '[쇼핑자동] ' + title;
-        else if ((prof.autoMode === 'code' || prof.autoMode === 'gpt') && room.id !== 'claude' && !title.includes('[자동실행]')) title = '[자동실행] ' + title;
+        else if ((prof.autoMode === 'code' || prof.autoMode === 'gpt') && !title.includes('[자동실행]')) title = '[자동실행] ' + title;
       }
       const fullBody = attachedImg ? `${textOnly}\n\n[PF_IMAGE_B64]${attachedImg}[/PF_IMAGE_B64]` : textOnly;
 

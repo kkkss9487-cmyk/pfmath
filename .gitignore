@@ -1,0 +1,3 @@
+# PF Agent Village local transient directories (never commit)
+.pf_req_images/
+*.bak

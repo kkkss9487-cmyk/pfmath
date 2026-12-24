@@ -346,7 +346,11 @@
   // 외부 호출 API: 방 클릭·새 요청·자동검수·말 걸기 지시 전달
   function visit(roomId, label, kind, opts) {
     if (!roomId) return;
-    if (window.PF_ZONE && !window.PF_ZONE.isVisible(roomId)) return;
+    if (window.PF_ZONE && !window.PF_ZONE.isVisible(roomId)) {
+      const rm = window.PF && window.PF.roomOf && window.PF.roomOf(roomId);
+      if (typeof toast === 'function' && rm) toast(`📨 ${rm.building}에 전달 완료! (${label || '접수됨'})`);
+      return;
+    }
     const stayHere = !!(opts && opts.stayHere);
     const mission = {
       roomId,
