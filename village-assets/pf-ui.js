@@ -74,18 +74,18 @@
     daily: {
       icon: '🛒',
       autoMode: 'shop',
-      badge: '🛒 AI 상품 비교·추천 + 쿠팡 바로가기 & 집 PC 크롬 열기 (결제는 직접 확인)',
-      placeholder: '예: 27인치 QHD 모니터 30만원대 추천해서 쿠팡 담아줘 / 무선 키보드 가성비 추천해 줘',
+      badge: '🛒 지피티(GPT) TOP 3 추천 + 쿠팡 검색링크 전달 (장바구니 자동 담기 불가·링크 눌러 직접 담기)',
+      placeholder: '예: 27인치 QHD 모니터 30만원대 가성비 TOP 3 추천 + 쿠팡 링크 보내줘',
       chips: [
-        '27인치 모니터 가성비 좋은 걸로 추천해서 쿠팡 담아줘',
-        '학원용 무선 마우스·키보드 세트 추천해서 쿠팡 열어줘',
-        '복사용지 A4 대용량 로켓배송 찾아서 쿠팡 담아줘'
+        '27인치 모니터 가성비 TOP 3 추천 + 쿠팡 링크 보내줘',
+        '학원용 무선 마우스·키보드 세트 추천 + 쿠팡 링크 보내줘',
+        '복사용지 A4 대용량 로켓배송 추천 + 쿠팡 링크 보내줘'
       ]
     },
     claude: {
       icon: '🤖',
       autoMode: 'code',
-      badge: '⚡ 집 PC 로컬 클로드 무인 자동 실행 → 검증 → 배포',
+      badge: '⚡ 집 PC 무인 자동 실행 (지피티 우선 · 클로드 자동 보완 → 검증 → 배포)',
       placeholder: '예: pfmath 코드 전체 점검해 줘 / 자동화 워커 기능 추가해 줘',
       chips: [
         '최근 커밋 문법·오류 점검해 줘',
@@ -95,21 +95,21 @@
     exam: {
       icon: '📝',
       autoMode: 'sheet',
-      badge: '📨 시트 등록 + 시험지 공장 전달 문구 생성',
+      badge: '🧪 시트 등록 + 집 PC 지피티(읽기 전용) 자동 분석·회신',
       placeholder: '예: 중2-1 기출 시험지 제작 우선순위 올려줘',
       chips: ['시험지 제작 우선순위 조정 요청', '오타·수식 수정 확인 요청']
     },
     bank: {
       icon: '📚',
       autoMode: 'sheet',
-      badge: '📨 시트 등록 + 문제은행 창고 전달 문구 생성',
+      badge: '🧪 시트 등록 + 집 PC 지피티(읽기 전용) 자동 점검·회신',
       placeholder: '예: 7단계 완료된 시험지 8단계 검수 올려줘',
       chips: ['8단계 검수 대상 목록 확인 요청', '시험지 PDF 파일명 정리 확인']
     },
     qa: {
       icon: '🔍',
       autoMode: 'sheet',
-      badge: '📨 시트 등록 + 시트 검수소 전달 문구 생성',
+      badge: '🧪 시트 등록 + 집 PC 지피티(읽기 전용) 자동 검수·회신',
       placeholder: '예: 실시간 현황판 수식·링크 깨진 곳 없는지 검수해 줘',
       chips: ['시트 수식·링크 정합성 검수 요청']
     },
@@ -484,8 +484,8 @@
         href: coupangUrl,
         target: '_blank',
         rel: 'noopener noreferrer',
-        title: '추천 상품 쿠팡 페이지를 새 탭에서 바로 엽니다 (결제는 직접 확인)'
-      }, '🛒 쿠팡에서 바로 담기'));
+        title: '추천 상품 쿠팡 검색 페이지를 새 탭에서 엽니다 (장바구니 담기·결제는 직접 확인)'
+      }, '🛒 쿠팡 검색 열어 직접 담기'));
     }
 
     actions.append(el('button', {
@@ -680,7 +680,7 @@
     const autoLabel = supportsAuto
       ? el('label', { class: 'pf-auto-chk' },
         autoChk,
-        el('span', { text: profile.autoMode === 'shop' ? '🛒 집 PC AI 추천 + 쿠팡 크롬 자동 열기' : '⚡ 집 PC 자동 수정·검증·GitHub 배포 실행' })
+        el('span', { text: profile.autoMode === 'shop' ? '🛒 집 PC(지피티) 추천표 + 쿠팡 검색링크 생성 (직접 담기)' : '⚡ 집 PC 자동 수정·검증·GitHub 배포 (지피티 우선·클로드 보완)' })
       )
       : null;
 
@@ -995,7 +995,7 @@
       class: 'pf-btn-pri',
       disabled: PF.DEMO,
       onclick: () => submitTalk()
-    }, PF.DEMO ? '체험모드 등록 불가' : prof.autoMode === 'shop' ? '🛒 AI 추천·쿠팡 담기 지시' : prof.autoMode === 'gpt' ? '🧪 지피티 자동 실행 지시' : prof.autoMode === 'code' ? '⚡ 자동 수정·배포 지시' : '📜 지시 전달');
+    }, PF.DEMO ? '체험모드 등록 불가' : prof.autoMode === 'shop' ? '🛒 AI 추천표·쿠팡 링크 받기' : prof.autoMode === 'gpt' ? '🧪 지피티 자동 실행 지시' : prof.autoMode === 'code' ? '⚡ 자동 수정·배포 지시' : '📜 지시 전달');
 
     async function submitTalk() {
       if (talkBusy || imgBusy || PF.DEMO) return;
@@ -1145,10 +1145,10 @@
         autoChk,
         el('span', {
           text: prof.autoMode === 'shop'
-            ? '집 PC(클로드)가 상품 추천표 작성 + 크롬으로 쿠팡 열기 (결제는 직접 확인)'
+            ? '집 PC(지피티)가 추천표 + 쿠팡 검색링크 생성 (장바구니 자동 담기 불가·링크 눌러 직접 담기)'
             : prof.autoMode === 'gpt'
               ? '집 PC 지피티(Codex)가 자동 실행해 결과 회신'
-              : '집 PC 클로드가 코드 수정 → 문법 검증 → GitHub 자동 배포 실행'
+              : '집 PC가 코드 수정 → 문법 검증 → GitHub 자동 배포 실행 (지피티 우선·클로드 보완)'
         })
       ) : null,
       warnEl,
