@@ -44,17 +44,24 @@
       inset: 0;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 16px;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 20px;
+      padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+               max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
       text-align: center;
-      color: #64748b;
-      font: 600 15px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      color: #475569;
+      font: 600 15px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
       pointer-events: none;
       z-index: 0;   /* 로딩 안내는 화면(iframe) 바로 뒤: 예전 -1은 페이지 배경에 가려 한 번도 안 보였음 */
     }
     #pf-loading.is-done { display: none; }
+    #pf-loading-msg {
+      max-width: 24em;
+      word-break: keep-all;
+      text-wrap: balance;
+    }
     #pf-loading i {
       width: 26px;
       height: 26px;
@@ -73,7 +80,10 @@
   </style>
 </head>
 <body>
-  <div id="pf-loading" role="status" aria-live="polite"><i aria-hidden="true"></i><span id="pf-loading-msg">불러오는 중…</span></div>
+  <div id="pf-loading" role="status" aria-live="polite">
+    <i aria-hidden="true"></i>
+    <span id="pf-loading-msg">달력을 불러오고 있어요.</span>
+  </div>
   <iframe
     id="pf-frame"
     data-src="https://script.google.com/macros/s/AKfycbx2CNrzjNu--wjScKOPoafADW4BJJWZVPZAFG6XUfxBpACazXdqqFJT5oh3BAZcBT6P/exec"
@@ -93,7 +103,7 @@
         done = true;
         if (box) box.className = 'is-done';
       });
-      setTimeout(function () { if (!done && msg) msg.textContent = '조금만 더 기다려 주세요 · 인터넷 연결을 확인하고 있어요'; }, 12000);
+      setTimeout(function () { if (!done && msg) msg.textContent = '달력이 늦게 열리고 있어요. 인터넷 연결을 확인해 주세요.'; }, 12000);
       var q = window.location.search;
       f.src = f.getAttribute('data-src') + (q && q.length > 1 ? q : '');
     })();
