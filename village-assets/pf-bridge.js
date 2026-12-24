@@ -192,6 +192,7 @@
     const lock = isLockedRequest(q);
     const isWait = status === '대기';
     const isAutoRunning = isWait && /\[자동처리중\]/.test(reply);
+    const isQaResult = isWait && /\[검수결과\]/.test(reply);
     const isApprovalWait = isWait && /\[(?:승인대기|자동보류|검수결과)\]/.test(reply);
     const isErrorReply = isWait && !isApprovalWait && !isAutoRunning && /(실행 오류|오류|실패|timeout|error)/i.test(reply);
 
@@ -201,6 +202,11 @@
       ? Math.floor((serverNowMs - autoRefMs) / 60000)
       : null;
     const isStaleAuto = isAutoRunning && ageMin !== null && ageMin >= STALE_AUTO_MIN;
+    const isAutoRetryable = !lock.locked && isWait && !isQaResult && (
+      isStaleAuto ||
+      isErrorReply ||
+      (isApprovalWait && /(Reached max turns|시간 초과|네트워크 오류|워커 실행 오류|로컬 클로드 중단|로컬 클로드 실행 오류|응답이 비어|PDF 후보 겹침|git push 실패)/i.test(reply))
+    );
 
     let kind = 'normal';
     let badge = status;
@@ -224,12 +230,12 @@
     }
 
     const isAlert = isApprovalWait || isErrorReply || isStaleAuto;
-    const canRetry = !DEMO && isWait && !lock.locked && isAlert && (!isAutoRunning || isStaleAuto);
+    const canRetry = !DEMO && isWait && !lock.locked && isAlert && !isQaResult && (!isAutoRunning || isStaleAuto);
     const canComplete = !DEMO && isWait && !lock.locked;
     const canHold = !DEMO && isWait;
 
     return {
-      kind, badge, reason, ageMin, isWait, isAlert, isAutoRunning, isStaleAuto,
+      kind, badge, reason, ageMin, isWait, isAlert, isAutoRunning, isStaleAuto, isQaResult, isAutoRetryable,
       isLocked: lock.locked, lockReason: lock.reason, canRetry, canComplete, canHold
     };
   }

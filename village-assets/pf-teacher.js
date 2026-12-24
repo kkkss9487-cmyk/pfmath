@@ -75,7 +75,8 @@
     tagEl: null,
     bubEl: null,
     promptEl: null,
-    hintEl: null
+    hintEl: null,
+    portalEl: null
   };
 
   // 키보드 입력 상태
@@ -212,9 +213,21 @@
       const hint = document.createElement('div');
       hint.id = 'pfKeyHint';
       hint.className = 'pf-key-hint';
-      hint.textContent = '⌨️ 방향키 / WASD 이동 · Space / E 말 걸기';
+      hint.textContent = '⌨️ 방향키 / WASD 이동 · Space 말 걸기 · 오른쪽 길 → 내 집';
       ov.appendChild(hint);
       T.hintEl = hint;
+    }
+    if (!T.portalEl) {
+      const po = document.createElement('button');
+      po.type = 'button';
+      po.id = 'pfPortalBtn';
+      po.className = 'pf-portal-sign';
+      po.onclick = e => {
+        e.stopPropagation();
+        if (window.PF_ZONE) window.PF_ZONE.toggle();
+      };
+      ov.appendChild(po);
+      T.portalEl = po;
     }
   }
 
@@ -231,6 +244,7 @@
     const rooms = (window.PF && window.PF.ROOMS) || [];
     let best = null;
     for (const r of rooms) {
+      if (window.PF_ZONE && !window.PF_ZONE.isVisible(r.id)) continue;
       const tc = targetCoords(r.id);
       if (!tc) continue;
       const dist = Math.hypot(tc.x - T.x, tc.y - T.y);
@@ -242,7 +256,16 @@
   }
 
   function clampAndSlide(nx, ny) {
-    let x = Math.max(16, Math.min(CFG.W - 16, nx));
+    const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
+    if (inHome) {
+      // 내 집(개인일상 하우스) 실내 이동 영역 (왼쪽 출입문 y=112~194 열림)
+      const inDoorBand = ny >= 112 && ny <= 194;
+      const minX = inDoorBand ? 18 : 66;
+      const x = Math.max(minX, Math.min(498, nx));
+      const y = Math.max(88, Math.min(280, ny));
+      return { x, y };
+    }
+    let x = Math.max(16, Math.min(CFG.W - 14, nx));
     let y = Math.max(28, Math.min(CFG.H - 10, ny));
     for (const ob of OBSTACLES) {
       const dx = x - ob.x;
@@ -255,6 +278,32 @@
     }
     return { x, y };
   }
+
+  // 존 전환 시 출입문 좌표로 자연스럽게 배치 & 이전 구역 잔상 제거
+  window.addEventListener('pf-zone-change', e => {
+    const z = e.detail && e.detail.zone;
+    const p = CFG.PORTAL || {
+      villageToHome: { returnX: 486, returnY: 152 },
+      homeToVillage: { enterX: 88, enterY: 154 }
+    };
+    T.waypoints = [];
+    T.queue = [];
+    T.state = 'idle';
+    T.bubbleText = '';
+    T.nearRoom = null;
+    T.targetId = '';
+    if (T.promptEl) T.promptEl.style.display = 'none';
+    if (T.bubEl) T.bubEl.style.display = 'none';
+    if (z === 'home') {
+      T.x = p.homeToVillage.enterX;
+      T.y = p.homeToVillage.enterY;
+      T.flip = false;
+    } else {
+      T.x = p.villageToHome.returnX;
+      T.y = p.villageToHome.returnY;
+      T.flip = true;
+    }
+  });
 
   function startMission(mission) {
     const tc = targetCoords(mission.roomId);
@@ -278,12 +327,10 @@
       return;
     }
 
+    const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
     const offsetX = tc.x < CFG.LANDMARKS.roadX ? 24 : -24;
-    const dest = {
-      x: Math.max(22, Math.min(CFG.W - 22, tc.x + offsetX)),
-      y: Math.max(34, Math.min(CFG.H - 12, tc.y + 3))
-    };
-    T.waypoints = CFG.buildStonePath({ x: T.x, y: T.y }, dest);
+    const dest = clampAndSlide(tc.x + offsetX, tc.y + 3);
+    T.waypoints = inHome ? [dest] : CFG.buildStonePath({ x: T.x, y: T.y }, dest);
     T.state = 'walking_to';
     T.gait = 0;
   }
@@ -291,13 +338,15 @@
   function startReturnHome() {
     T.targetId = '';
     T.bubbleText = '';
-    T.waypoints = CFG.buildStonePath({ x: T.x, y: T.y }, HOME);
+    const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
+    T.waypoints = inHome ? [{ x: 252, y: 170 }] : CFG.buildStonePath({ x: T.x, y: T.y }, HOME);
     T.state = 'walking_back';
   }
 
   // 외부 호출 API: 방 클릭·새 요청·자동검수·말 걸기 지시 전달
   function visit(roomId, label, kind, opts) {
     if (!roomId) return;
+    if (window.PF_ZONE && !window.PF_ZONE.isVisible(roomId)) return;
     const stayHere = !!(opts && opts.stayHere);
     const mission = {
       roomId,
@@ -485,12 +534,36 @@
     }
 
     if (T.hintEl) {
+      const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
+      T.hintEl.textContent = inHome
+        ? '🏡 내 집 (개인일상 하우스) · ← 왼쪽 문으로 마을 복귀 · Space 말 걸기'
+        : '⌨️ 방향키 / WASD 이동 · Space 말 걸기 · → 오른쪽 길로 내 집 가기';
       T.hintEl.classList.toggle('dim', T.hasMovedManually);
+    }
+
+    if (T.portalEl) {
+      const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
+      const portal = CFG.PORTAL || {
+        villageToHome: { signX: 516, signY: 148 },
+        homeToVillage: { signX: 56, signY: 148 }
+      };
+      if (inHome) {
+        T.portalEl.textContent = '← 🌳 마을로';
+        T.portalEl.className = 'pf-portal-sign to-village';
+        T.portalEl.style.left = (portal.homeToVillage.signX * SCALE) + 'px';
+        T.portalEl.style.top = (portal.homeToVillage.signY * SCALE) + 'px';
+      } else {
+        T.portalEl.textContent = '🏡 내 집으로 →';
+        T.portalEl.className = 'pf-portal-sign to-home';
+        T.portalEl.style.left = (portal.villageToHome.signX * SCALE) + 'px';
+        T.portalEl.style.top = (portal.villageToHome.signY * SCALE) + 'px';
+      }
+      T.portalEl.style.zIndex = '5040';
     }
   }
 
   function tick(dt, now, drawables) {
-    // 1) 키보드 직접 이동 처리
+    // 1) 키보드 직접 이동 처리 + 동쪽 포털 존 전환 감지
     if (keysDown.size > 0 && !isUiBlocked()) {
       let vx = 0, vy = 0;
       if (keysDown.has('left')) vx -= 1;
@@ -507,6 +580,21 @@
         if (Math.abs(vx) > 0.05) T.flip = vx < 0;
         T.gait += dt;
         T.state = 'manual';
+
+        // 마을 오른쪽 길 끝 → 내 집(개인일상 하우스) 자동 전환 / 내 집 왼쪽 문 → 마을 자동 복귀
+        if (window.PF_ZONE && CFG.PORTAL) {
+          if (window.PF_ZONE.current === 'village') {
+            const p = CFG.PORTAL.villageToHome;
+            if (T.x >= p.triggerX && T.y >= p.yMin && T.y <= p.yMax && vx > 0) {
+              window.PF_ZONE.set('home');
+            }
+          } else {
+            const p = CFG.PORTAL.homeToVillage;
+            if (T.x <= p.triggerX && T.y >= p.yMin && T.y <= p.yMax && vx < 0) {
+              window.PF_ZONE.set('village');
+            }
+          }
+        }
       }
     } else if (T.state === 'manual') {
       T.state = 'idle';

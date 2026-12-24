@@ -1,5 +1,4 @@
-// PF 에이전트 마을 — 고해상도 4계절 배경 레이어 & 광장·돌길·방 좌표 설정표
-// 새 고해상도 4계절 일러스트를 교체할 때 assets/village/bg_hd_<계절>.webp 파일만 갈아 끼우면 즉시 반영된다.
+// PF 에이전트 마을 — 고해상도 4계절 배경 & 2존(마을 ↔ 내 집) 맵 전환 설정표
 window.PF_MAP_CONFIG = (function () {
   'use strict';
   const W = 544;
@@ -22,16 +21,25 @@ window.PF_MAP_CONFIG = (function () {
     default: 'village-assets/web/art/background.png'
   };
 
+  // 동쪽 길 건너 '내 집(개인일상 하우스)' 전용 배경
+  const HOME_BACKGROUND = 'assets/village/bg_hd_home.webp';
+
   // 주요 지형 좌표 (논리 좌표계 544×306 기준)
   const LANDMARKS = {
     fountain: { x: 274, y: 144 },
-    plaza: { x: 274, y: 188 },      // 원장님 평소 대기 위치 (중앙 분수대 앞 돌광장)
+    plaza: { x: 274, y: 188 },      // 선생님 기본 대기 위치 (중앙 분수대 앞 돌광장)
     pond: { x: 267, y: 254 },
     roadY: 152,                     // 동↔서 가로 돌길 중심 Y
     roadX: 274                      // 남↔북 세로 돌길 중심 X
   };
 
-  // 돌길 교차점 (분수대·연못을 가로지르지 않고 돌길을 따라 자연스럽게 우회)
+  // 마을 ↔ 내 집(개인일상 하우스) 동쪽 포털 좌표
+  const PORTAL = {
+    villageToHome: { triggerX: 522, yMin: 104, yMax: 206, signX: 516, signY: 148, returnX: 486, returnY: 152 },
+    homeToVillage: { triggerX: 44, yMin: 112, yMax: 194, signX: 56, signY: 148, enterX: 88, enterY: 154 },
+    homeDailyPos: { x: 358, y: 172 }
+  };
+
   const HUBS = {
     north: { x: 274, y: 102 },
     south: { x: 274, y: 188 },
@@ -39,7 +47,6 @@ window.PF_MAP_CONFIG = (function () {
     east: { x: 334, y: 152 }
   };
 
-  // 출발지 → 목표 방까지 마을 돌길을 따라가는 경유점 계산
   function buildStonePath(from, target) {
     const pts = [];
     const push = (x, y) => {
@@ -54,28 +61,23 @@ window.PF_MAP_CONFIG = (function () {
     const nearLeft = tx < LANDMARKS.roadX - 24;
     const nearRight = tx > LANDMARKS.roadX + 24;
 
-    // 1) 현재 위치가 중앙 광장/돌길 밖이면 가까운 가로 돌길로 복귀
     if (Math.hypot(fx - HUBS.south.x, fy - HUBS.south.y) > 26 && Math.abs(fy - LANDMARKS.roadY) > 18) {
       push(fx, LANDMARKS.roadY);
     }
 
-    // 2) 분수대 중앙 충돌 방지: 동/서 광장 외곽 허브 경유
     const goWest = nearLeft || (fx < LANDMARKS.roadX - 18 && !nearRight);
     const goEast = nearRight || (fx > LANDMARKS.roadX + 18 && !nearLeft);
 
     if (Math.hypot(fx - HUBS.south.x, fy - HUBS.south.y) <= 28) {
-      // 광장(남쪽)에서 출발 → 좌/우 광장 둘레 돌길로
       if (goWest) push(HUBS.west.x, HUBS.west.y);
       else if (goEast) push(HUBS.east.x, HUBS.east.y);
       else push(HUBS.east.x, HUBS.east.y);
     } else if ((fx < LANDMARKS.roadX - 20 && tx > LANDMARKS.roadX + 20) || (fx > LANDMARKS.roadX + 20 && tx < LANDMARKS.roadX - 20)) {
-      // 서쪽 ↔ 동쪽 횡단 시 남쪽 광장 돌길 경유
       push(fx < LANDMARKS.roadX ? HUBS.west.x : HUBS.east.x, LANDMARKS.roadY);
       push(HUBS.south.x, HUBS.south.y);
       push(tx < LANDMARKS.roadX ? HUBS.west.x : HUBS.east.x, LANDMARKS.roadY);
     }
 
-    // 3) 목표 방 앞 가로 돌길 지점 → 방 앞 최종 도착점
     if (Math.hypot(tx - HUBS.south.x, ty - HUBS.south.y) <= 20) {
       push(HUBS.south.x, HUBS.south.y);
     } else {
@@ -93,8 +95,60 @@ window.PF_MAP_CONFIG = (function () {
     H,
     HD_BACKGROUNDS,
     LEGACY_BACKGROUNDS,
+    HOME_BACKGROUND,
     LANDMARKS,
+    PORTAL,
     HUBS,
     buildStonePath
+  };
+})();
+
+// 2존 맵 관리자 (마을 'village' ↔ 동쪽 내 집 'home')
+window.PF_ZONE = (function () {
+  'use strict';
+  let current = 'village';
+  let lastSwitchAt = 0;
+
+  function isVisible(agentId) {
+    if (!agentId) return current === 'village';
+    if (current === 'home') return agentId === 'daily';
+    return agentId !== 'daily';
+  }
+
+  function flashCurtain(direction) {
+    let el = document.getElementById('pfZoneFade');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'pfZoneFade';
+      document.body.appendChild(el);
+    }
+    el.className = 'pf-zone-fade ' + (direction === 'to-home' ? 'slide-left' : 'slide-right');
+    void el.offsetWidth;
+    el.classList.add('on');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.classList.remove('on'); }, 360);
+  }
+
+  function set(nextZone, opts) {
+    const z = nextZone === 'home' ? 'home' : 'village';
+    const now = performance.now();
+    if (z === current) return false;
+    if (!(opts && opts.force) && now - lastSwitchAt < 550) return false;
+    lastSwitchAt = now;
+    const prev = current;
+    current = z;
+    flashCurtain(z === 'home' ? 'to-home' : 'to-village');
+    window.dispatchEvent(new CustomEvent('pf-zone-change', { detail: { zone: z, prev } }));
+    if (typeof toast === 'function' && !(opts && opts.silent)) {
+      toast(z === 'home' ? '🏡 내 집 (개인일상 하우스)으로 들어왔어요!' : '🌳 PF 에이전트 마을로 나왔어요!');
+    }
+    return true;
+  }
+
+  return {
+    get current() { return current; },
+    isVisible,
+    set,
+    toggle: () => set(current === 'home' ? 'village' : 'home')
   };
 })();

@@ -275,7 +275,7 @@
         onclick: () => openModal('alerts')
       },
         el('span', { text: '🔔 확인 필요' }),
-        el('b', { class: 'pft-badge' + (alerts > 0 ? ' red' : ''), text: String(alerts) })
+        el('b', { class: 'pft-badge' + (alerts > 0 ? ' red' : ''), text: alerts > 99 ? '99+' : String(alerts) })
       )
     );
 
@@ -301,7 +301,13 @@
         class: 'pft-btn pft-theme-btn',
         title: '4계절 배경 설정',
         onclick: () => { if (typeof window.openBackground === 'function') window.openBackground(); }
-      }, '🗓️ 계절')
+      }, '🗓️ 계절'),
+      el('button', {
+        id: 'pfZoneBtn',
+        class: 'pft-btn pft-zone-btn' + (window.PF_ZONE && window.PF_ZONE.current === 'home' ? ' in-home' : ''),
+        title: '마을 오른쪽 길로 걸어가도 내 집(개인일상 하우스)으로 넘어갈 수 있어요',
+        onclick: () => { if (window.PF_ZONE) window.PF_ZONE.toggle(); renderTopBar(); }
+      }, window.PF_ZONE && window.PF_ZONE.current === 'home' ? '🌳 마을로' : '🏡 내 집')
     );
 
     // 우측: 1초 바로가기 바
@@ -321,7 +327,7 @@
     bar.append(left, center, right);
 
     const mbarAlert = $('mbarAlert');
-    if (mbarAlert) mbarAlert.textContent = alerts > 0 ? String(alerts) : '';
+    if (mbarAlert) mbarAlert.textContent = alerts > 99 ? '99+' : (alerts > 0 ? String(alerts) : '');
   }
 
   function doRefresh() {
@@ -365,6 +371,8 @@
     }
     if (meta.isLocked) {
       card.append(el('div', { class: 'pfreq-lock', text: `⚠ ${meta.lockReason} — 안전을 위해 원클릭 재시도·완료 버튼이 잠겨 있습니다.` }));
+    } else if (meta.isAutoRetryable) {
+      card.append(el('div', { class: 'pfreq-autoretry', text: '🤖 집 PC 워커가 자동으로 판단해 재시도합니다 (직접 재시도를 누를 필요 없어요)' }));
     }
 
     const actions = el('div', { class: 'pfreq-acts' });
@@ -375,9 +383,9 @@
         el('button', {
           class: 'mini pf-act-done',
           disabled: !meta.canComplete,
-          title: meta.isLocked ? meta.lockReason : PF.DEMO ? '체험 모드에서는 비활성화됨' : '완료 처리',
+          title: meta.isLocked ? meta.lockReason : PF.DEMO ? '체험 모드에서는 비활성화됨' : '확인 완료 처리',
           onclick: () => handleStatusUpdate(q, '완료', memoInput, card, 'complete')
-        }, '✔ 완료'),
+        }, meta.isQaResult ? '✔ 검수결과 확인 완료' : '✔ 완료'),
         el('button', {
           class: 'mini',
           disabled: !meta.canHold,
@@ -386,7 +394,8 @@
         }, '⏸ 보류')
       );
 
-      if (meta.isAlert) {
+      // 검수 완료 결과나 워커 자동 재시도 대상은 선생님께 수동 재시도 버튼을 강요하지 않음
+      if (meta.isAlert && !meta.isQaResult && !meta.isAutoRetryable) {
         actions.append(el('button', {
           class: 'mini pf-act-retry',
           disabled: !meta.canRetry,
@@ -1363,6 +1372,10 @@
       renderModal(true);
     }
   }, 350);
+
+  window.addEventListener('pf-zone-change', () => {
+    renderTopBar();
+  });
 
   window.PF_UI = { openTalk, closeTalk, openModal, closeModal };
   renderTopBar();

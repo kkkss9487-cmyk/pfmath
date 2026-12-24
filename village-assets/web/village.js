@@ -304,17 +304,28 @@ function setLightMode(m){
 window.setLightMode=setLightMode;
 setTimeout(syncLightBtns,0);
 
+  const HOME_BG = new Image();
+  HOME_BG.src = (window.PF_MAP_CONFIG && window.PF_MAP_CONFIG.HOME_BACKGROUND) || 'assets/village/bg_hd_home.webp';
+
 function frame(now){
   const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;
   ctx.setTransform(R,0,0,R,0,0);
-  const art=BG.complete&&BG.naturalWidth>0;
-  if(art){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(BG,0,0,W,H)}else ctx.drawImage(ground,0,0);
+  const inHome=!!(window.PF_ZONE&&window.PF_ZONE.current==='home');
+  const bgImg=inHome&&HOME_BG.complete&&HOME_BG.naturalWidth>0?HOME_BG:BG;
+  const art=bgImg.complete&&bgImg.naturalWidth>0;
+  if(art){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bgImg,0,0,W,H)}else ctx.drawImage(ground,0,0);
   const drawables=[];
-  if(!art){for(const tr of TREES)drawables.push({y:tr.y,f:()=>drawTree(tr.x,tr.y)});
+  if(!art&&!inHome){for(const tr of TREES)drawables.push({y:tr.y,f:()=>drawTree(tr.x,tr.y)});
     drawables.push({y:FOUNT.y+12,f:()=>drawFountain(now)});}
-  if(mailbox.enabled)drawables.push({y:POST.y,f:()=>drawPost(now)});
+  if(mailbox.enabled&&!inHome)drawables.push({y:POST.y,f:()=>drawPost(now)});
   for(const p of people.values()){
-    step(p,dt,now);
+    if(window.PF_ZONE&&!window.PF_ZONE.isVisible(p.agent.id))continue;
+    if(inHome&&p.agent.id==='daily'&&!p.dragging){
+      const hp=(window.PF_MAP_CONFIG&&window.PF_MAP_CONFIG.PORTAL&&window.PF_MAP_CONFIG.PORTAL.homeDailyPos)||{x:358,y:172};
+      p.x=hp.x;p.y=hp.y;p.tx=hp.x;p.ty=hp.y;p.moving=false;
+    }else{
+      step(p,dt,now);
+    }
     drawables.push({y:p.y,f:()=>{
       const st=stateOf(p.agent), bob=p.moving?Math.floor(now/180)%2:0;
       const st0=stateOf(p.agent), spr=sprite(p.agent.id);
@@ -327,10 +338,10 @@ function frame(now){
       if(asleep(p.agent,st)){const k=(now/700)%1;ctx.fillStyle=`rgba(255,255,255,${1-k})`;ctx.font='7px monospace';ctx.fillText('z',p.x+6,p.y-24-k*8)}
     }});
   }
-  if(window.PET)PET.tick(dt,now,drawables);     // 마을 고양이 호두 (pet.js)
-  if(window.TEACHER)TEACHER.tick(dt,now,drawables); // 원장님(선생님) 이동형 아바타 (pf-teacher.js)
+  if(window.PET&&!inHome)PET.tick(dt,now,drawables);     // 마을 고양이 호두 (pet.js)
+  if(window.TEACHER)TEACHER.tick(dt,now,drawables); // 선생님 이동형 아바타 (pf-teacher.js)
   drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.f());
-  if(window.PET)PET.over(now);
+  if(window.PET&&!inHome)PET.over(now);
   if(window.TEACHER)TEACHER.over(now);
   {const lm=effectiveLight();
    if(lm==='night'){ctx.fillStyle='rgba(30,20,70,.36)';ctx.fillRect(0,0,W,H)}
@@ -440,12 +451,17 @@ function say(p,now){
 let hoverTag=null, HOV={id:null,want:null,since:0};
 // 마우스 올림을 바로 바꾸지 않고 잠깐 같은 대상에 머물 때만 바꾼다 → 경계에서 왔다 갔다 깜빡이지 않게
 function stableHover(now){
-  const raw=(hoverTag&&people.has(hoverTag))?hoverTag:(hoverId&&people.has(hoverId)?hoverId:null);
+  const vis=id=>!window.PF_ZONE||window.PF_ZONE.isVisible(id);
+  const raw=(hoverTag&&people.has(hoverTag)&&vis(hoverTag))?hoverTag:(hoverId&&people.has(hoverId)&&vis(hoverId)?hoverId:null);
   if(raw===HOV.id){HOV.want=raw;return HOV.id}
   if(raw!==HOV.want){HOV.want=raw;HOV.since=now}
   if(now-HOV.since>(raw?140:260))HOV.id=raw;   // 다른 주민으로는 0.14초, 비울 때는 0.26초 머물러야 바뀜
   return HOV.id;
 }
+window.addEventListener('pf-zone-change',()=>{
+  hoverTag=null;hoverId=null;HOV={id:null,want:null,since:0};
+  if(openId&&window.PF_ZONE&&!window.PF_ZONE.isVisible(openId)&&typeof closePanel==='function')closePanel();
+});
 function placeLabels(now){
   // 지금 마우스가 올라간 주민은 딱 한 명 (이름표·말풍선 위가 우선, 아니면 캔버스 위)
   const hovId=stableHover(now);
@@ -454,11 +470,17 @@ function placeLabels(now){
   for(const p of people.values()){
     const a=p.agent, st=stateOf(a), sx=p.x*SCALE, sy=p.y*SCALE;
     const {tag,bub}=p.els;
+    if(window.PF_ZONE&&!window.PF_ZONE.isVisible(a.id)){
+      tag.style.display='none';
+      bub.className='bubble faint';
+      continue;
+    }
     const nk=kidsOf(a.id).filter(k=>people.has(k.id)).length;
     const hv=hovId===a.id;
     // 게임 명패: 왼쪽 상태 점 + 이름 + PF 실시간 배지(자동중·대기·확인필요) + 부하 수
     const drawing=Object.values(ART.jobs||{}).some(j=>j.sid===a.id&&(j.state==='drawing'||j.state==='cutting'));
-    const pfBadges=!a.isBooth?(a.pfAuto?`<em class="pfb run">자동중</em>`:'')+(a.pfPending?`<em class="pfb wait">대기 ${a.pfPending}</em>`:'')+(a.pfAlerts?`<em class="pfb alert">!${a.pfAlerts}</em>`:''):'';
+    const pfPendingNum=Number(a.pfPending)||0, pfAlertsNum=Number(a.pfAlerts)||0;
+    const pfBadges=!a.isBooth?(a.pfAuto?`<em class="pfb run">자동중</em>`:'')+(pfPendingNum?`<em class="pfb wait">대기 ${pfPendingNum}</em>`:'')+(pfAlertsNum?`<em class="pfb alert">!${pfAlertsNum}</em>`:''):'';
     const tagHtml=`<i class="sd ${st}"></i>${drawing?'🎨 ':''}${a.guest?'🏘 ':p.visitor?'🌲 ':''}${a.neighborClone?'<span title="이웃 빌리지에 클론이 가 있어요">🏘</span>':''}${nk?'👑 ':''}<span>${esc(short(a.title,16))}</span>${pfBadges}${nk?`<b>+${nk}</b>`:''}`;
     if(tag._html!==tagHtml){tag.innerHTML=tagHtml;tag._html=tagHtml}
     tag.dataset.rid=a.id;if(a.isBooth)tag.dataset.booth='1';else delete tag.dataset.booth;
@@ -657,15 +679,16 @@ function alphaAt(d,x,y){
 }
 function pickAt(e){
   const b=cv.getBoundingClientRect(), x=(e.clientX-b.left)/SCALE, y=(e.clientY-b.top)/SCALE;
+  const vis=id=>!window.PF_ZONE||window.PF_ZONE.isVisible(id);
   // 1) 그림 주민: 앞에 그려진(아래쪽) 주민부터, 실제로 칠해진 부분을 누른 주민
-  const front=[...people.entries()].filter(([,p])=>p.drawn).sort((a,c)=>c[1].y-a[1].y);
+  const front=[...people.entries()].filter(([id,p])=>p.drawn&&vis(id)).sort((a,c)=>c[1].y-a[1].y);
   for(const [id,p] of front){const d=p.drawn;if(x>=d.x&&x<=d.x+d.w&&y>=d.y&&y<=d.y+d.h&&alphaAt(d,x,y))return id}
   // 2) 칠해진 곳은 아니지만(다리 사이 등) 그림 칸 안이면, 가운데가 가장 가까운 주민
   let near=null,nd=1e9;
   for(const [id,p] of front){const d=p.drawn;if(x>=d.x&&x<=d.x+d.w&&y>=d.y&&y<=d.y+d.h){const k=Math.abs(x-(d.x+d.w/2));if(k<nd){nd=k;near=id}}}
   if(near)return near;
   let best=null,bd=14;
-  for(const [id,p] of people){if(p.drawn)continue;const h=p.h||24;if(Math.abs(p.x-x)<Math.max(7,h*0.28)&&y<p.y+2&&y>p.y-h){const d=Math.hypot(p.x-x,p.y-h/2-y);if(d<bd+h){bd=d-h;best=id}}}
+  for(const [id,p] of people){if(p.drawn||!vis(id))continue;const h=p.h||24;if(Math.abs(p.x-x)<Math.max(7,h*0.28)&&y<p.y+2&&y>p.y-h){const d=Math.hypot(p.x-x,p.y-h/2-y);if(d<bd+h){bd=d-h;best=id}}}
   return best;
 }
 let hoverId=null;
