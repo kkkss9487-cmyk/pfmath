@@ -192,7 +192,7 @@
     const lock = isLockedRequest(q);
     const isWait = status === '대기';
     const isAutoRunning = isWait && /\[자동처리중\]/.test(reply);
-    const isApprovalWait = isWait && /\[승인대기\]/.test(reply);
+    const isApprovalWait = isWait && /\[(?:승인대기|자동보류|검수결과)\]/.test(reply);
     const isErrorReply = isWait && !isApprovalWait && !isAutoRunning && /(실행 오류|오류|실패|timeout|error)/i.test(reply);
 
     const autoTsMatch = reply.match(/\[자동처리중\]\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/);
@@ -207,7 +207,7 @@
     let reason = '';
     if (isApprovalWait) {
       kind = 'approval';
-      badge = '승인대기';
+      badge = /\[검수결과\]/.test(reply) ? '검수결과' : (/\[자동보류\]/.test(reply) ? '자동보류' : '승인대기');
       reason = reply;
     } else if (isErrorReply) {
       kind = 'error';
