@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#1d1a2b">
 <title>PF 에이전트 마을</title>
 <link rel="icon" href="village-assets/web/icon-192.png">
-<link rel="stylesheet" href="village-assets/pf-ui.css?v=20261225f">
+<link rel="stylesheet" href="village-assets/pf-ui.css?v=20261225g">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap">
 <style>
   :root{
@@ -26,7 +26,8 @@
   #overlay{position:absolute;inset:0;pointer-events:none}
   .tag{position:absolute;transform:translate(-50%,0);white-space:nowrap;pointer-events:auto;cursor:pointer}
   .bubble{position:absolute;transform:translate(-50%,-100%);background:var(--paper);border:2px solid var(--line);
-       border-radius:10px;padding:4px 8px;font-size:12px;line-height:1.35;max-width:190px;min-width:40px;
+       border-radius:12px;padding:5px 9px;font-size:12px;line-height:1.45;max-width:190px;min-width:40px;
+       width:max-content;word-break:keep-all;overflow-wrap:anywhere;
        box-shadow:0 2px 0 var(--line);pointer-events:auto;cursor:pointer;transition:opacity .4s}
   .bubble:after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);
        border:6px solid transparent;border-top-color:var(--line)}
@@ -35,7 +36,7 @@
   .bubble.alert{background:#ffe6e1;border-color:var(--alert);box-shadow:0 2px 0 var(--alert)}
   .bubble.alert:after{border-top-color:var(--alert)}
   .bubble.faint{opacity:.0;pointer-events:none}
-  .bubble .k{font-size:10px;opacity:.65;display:block}
+  .bubble .k{font-size:11px;font-weight:bold;color:#715135;display:block;margin-bottom:2px}
   #hudBtn{position:fixed;left:12px;top:12px;z-index:60;height:40px;min-width:40px;border:2px solid var(--line);border-radius:12px;background:var(--paper);
        box-shadow:0 3px 0 var(--line);font-size:20px;cursor:pointer;display:flex;align-items:center;gap:4px;padding:0 8px}
   #hudBtn span:empty{display:none}
@@ -59,7 +60,8 @@
        border:2px solid #c9a56a;box-shadow:0 2px 0 #24140a,0 0 0 1px #24140a,inset 0 1px 0 rgba(255,255,255,.25);
        transition:transform .12s,opacity .15s,filter .15s}
   .tag span{overflow:hidden;text-overflow:ellipsis;max-width:170px}
-  .tag b{background:#ffd35a;color:#4a2f1c;border-radius:8px;padding:0 6px;font-size:11.5px;text-shadow:none}
+  .tag b{background:#ffd35a;color:#4a2f1c;border-radius:999px;padding:0 6px;font-size:12px;text-shadow:none;
+       flex:none;min-width:18px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
   .tag .sd{width:9px;height:9px;border-radius:50%;flex:none;border:1.5px solid #24140a;background:#a99a86}
   .tag .sd.work{background:#6fd35a;box-shadow:0 0 6px #6fd35a}
   .tag .sd.wait{background:#ff5a4a;box-shadow:0 0 6px #ff5a4a}
@@ -69,7 +71,7 @@
   .tag.dim{opacity:.45;filter:saturate(.6)}
   .bubble.big{max-width:360px;min-width:200px;font-size:15px;line-height:1.5;padding:9px 13px;border-width:3px;
        box-shadow:0 4px 0 var(--line),0 0 22px rgba(255,230,140,.85);text-align:left}
-  .bubble.big .bk{font-size:12px;opacity:.65;margin-top:4px}
+  .bubble.big .bk{font-size:12px;color:#705039;font-weight:bold;margin-top:6px}
   .bubble.big .bk:first-child{margin-top:0}
   .bubble.big .bt{font-size:15px}
   .bubble.hov{transform:translate(-50%,-100%) scale(1.06);box-shadow:0 3px 0 var(--line),0 0 18px rgba(255,230,140,.8)}
@@ -164,7 +166,8 @@
   #hudCs{background:#2f7dd1}
   body.film #usage,body.film #csBtn,body.film #hudCs,body.film #phoneBtn,body.film [data-act="openSettings"]{display:none!important}
   body.film #hudBtn::after{content:"🎬";position:absolute;right:-8px;top:-8px;font-size:14px}
-  .bubble.talk{background:#fffbe8;border-color:#e0a23a;font-size:13px;max-width:240px}
+  .bubble.talk{background:#fffbe8;border-color:#b77917;box-shadow:0 2px 0 #b77917;font-size:13px;max-width:min(240px,85vw)}
+  .bubble.talk:after{border-top-color:#b77917}
   .bubble.mini{padding:1px 5px;font-size:15px;min-width:0}
   .flist{max-height:44vh;overflow:auto;border:1.5px solid var(--line);border-radius:8px;padding:4px 6px;margin-top:6px;background:#fff}
   .frow{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #e6d7b8;font-size:13px}
@@ -299,7 +302,7 @@
   @media (max-width:760px){
     #hudBtn{top:8px;left:8px} #orgBtn{top:54px;left:8px}
     .dk{width:44px;height:58px} #dock{left:6px;bottom:6px;gap:4px}
-    .tag{font-size:12px} .bubble.big{max-width:80vw}
+    .tag{font-size:12px} .bubble.big{min-width:min(200px,80vw);max-width:80vw;padding:7px 10px}
     #phoneBtn{display:none}
   }
   #stage.pan{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}

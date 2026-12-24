@@ -74,6 +74,7 @@
 }
 .pft-badge {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
@@ -90,7 +91,7 @@
   background: #d8c8ae;
   color: var(--ink);
 }
-.pft-badge.red { background: var(--alert); color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.pft-badge.red { background: #b5352a; color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
 
 .pft-label { font-weight: bold; opacity: .78; margin-right: 2px; }
 .pft-chip { height: 27px; font-size: 12px; padding: 0 8px; }
@@ -151,7 +152,8 @@ canvas#cv.hd-art { image-rendering: auto !important; }
   font-weight: bold;
   box-shadow: 0 2px 0 #c98316, 0 0 14px rgba(255, 211, 90, .65);
   pointer-events: none;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
 }
 .bubble.pf-teacher-bub:after { border-top-color: #c98316; }
 
@@ -213,12 +215,12 @@ canvas#cv.hd-art { image-rendering: auto !important; }
 .pfreq-acts .pf-act-done:not(:disabled) { background: #d6f2ca; border-color: #4f8a3f; }
 .pfreq-acts .pf-act-retry:not(:disabled) { background: #ffe0db; border-color: var(--alert); color: #9a1f14; font-weight: bold; }
 
-.pf-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: bold; color: #fff; background: var(--idle); }
-.pf-pill.st-wait { background: #c98a1c; }
-.pf-pill.st-run { background: var(--work); }
-.pf-pill.st-done { background: #4a8a3b; }
-.pf-pill.st-alert { background: var(--alert); }
-.pf-pill.st-hold { background: #7f7367; }
+.pf-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; line-height: 1.5; font-weight: bold; color: #fff; background: #706356; word-break: keep-all; }
+.pf-pill.st-wait { background: #905709; }
+.pf-pill.st-run { background: #176859; }
+.pf-pill.st-done { background: #376d2c; }
+.pf-pill.st-alert { background: #b5352a; }
+.pf-pill.st-hold { background: #706356; }
 .pf-pill.st-lock { background: #4a235a; }
 
 #pfComposer { border-top: 2px solid var(--line); background: var(--paper2); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
@@ -373,6 +375,9 @@ canvas#cv.hd-art { image-rendering: auto !important; }
 .pf-talk-title small { font-size: 12px; opacity: .72; }
 .pf-talk-close { border: 0; background: none; font-size: 24px; cursor: pointer; color: var(--ink, #3b2a1f); line-height: 1; padding: 0 4px; }
 .pf-talk-badge {
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: bold;
   padding: 5px 10px;
