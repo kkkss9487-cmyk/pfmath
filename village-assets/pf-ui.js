@@ -1267,6 +1267,10 @@
 
     root.append(
       el('h2', { text: '🏭 시험지 8단계 검수 현황' }),
+      el('div', { class: 'pf-auto8-banner' },
+        el('b', { text: '🤖 선생님 담당 = ②번(시험지 최종OK)만 확인하세요!' }),
+        el('div', { text: '⑦단계가 끝난 시험지는 집 PC(클로드+지피티 자동 전환)가 하루 최대 30건까지 순차 무인 자동검수합니다. 아래 버튼을 일일이 누르지 않으셔도 됩니다.' })
+      ),
       el('div', { class: 'pf-kpi-row' },
         el('div', { class: 'pf-kpi done', onclick: () => { examFilter = 'done'; renderModal(true); } }, el('small', { text: '완전마감' }), el('b', { text: `${ex.done}건` })),
         el('div', { class: 'pf-kpi prog', onclick: () => { examFilter = 'in_progress'; renderModal(true); } }, el('small', { text: '진행중' }), el('b', { text: `${ex.inProgress}건` })),
@@ -1341,17 +1345,17 @@
             disabled: PF.DEMO,
             title: PF.DEMO
               ? '체험 모드에서는 PC 자동검수를 등록할 수 없어요'
-              : '집 PC 워커(클로드+코덱스 블라인드 교차검수)에 8단계 자동검수를 맡깁니다',
+              : '가만히 두셔도 집 PC가 순차 자동검수합니다. 이 시험지만 맨 앞으로 당겨 먼저 돌리고 싶을 때만 클릭하세요.',
             onclick: async () => {
               const label = `${item.course || ''} ${item.title || ''}`.trim();
-              if (!confirm(`「${label}」 시험지를 집 PC 8단계 무인 블라인드 교차검수(클로드+코덱스)에 맡길까요?`)) return;
+              if (!confirm(`「${label}」 시험지를 대기열 맨 앞으로 당겨 먼저 8단계 자동검수를 돌릴까요?`)) return;
               autoBtn.disabled = true;
               const orig = autoBtn.textContent;
               autoBtn.textContent = '등록 중…';
               try {
                 const res = await PF.queueStage8AutoQa(item);
                 if (window.TEACHER) window.TEACHER.visit('claude', '🤖 자동검수 전달!', 'autoqa');
-                notify(`🤖 ${res.reqId || '요청'} PC 자동검수를 맡겼어요! 결과는 알림함·요청함에서 확인하세요.`);
+                notify(`🤖 ${res.reqId || '요청'} 우선 자동검수로 등록했어요!`);
                 renderModal(true);
               } catch (e) {
                 notify('자동검수 등록 실패: ' + e.message);
@@ -1359,7 +1363,7 @@
                 autoBtn.textContent = orig;
               }
             }
-          }, '🤖 PC 자동검수 맡기기');
+          }, '⚡ 먼저 검수');
           actGroup.append(autoBtn);
         }
       }
