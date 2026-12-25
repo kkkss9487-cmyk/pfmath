@@ -57,12 +57,37 @@
 .stu-acts .go { flex-basis: 100%; }
 .stu-acts button:hover { background: #ffe9a8; }
 .stu-pop textarea { width: 100%; margin: 8px 0 4px; padding: 8px; border: 2px solid var(--line); border-radius: 9px; font: inherit; font-size: 12.5px; resize: vertical; }
-.stu-pop.wide { width: min(800px, 94vw); }
+.stu-pop.wide { width: min(880px, 94vw); padding: 18px 22px; }
 .stu-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
-.stu-pop.wide .stu-face { width: 140px; }
-.stu-pop.wide .stu-memo p { max-height: 7.8em; overflow: auto; }
+.stu-pop.wide .stu-face { width: 112px; }
+.stu-pop.wide .stu-head p { margin: 1px 0; }
+.stu-pop.wide .stu-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 11px 0 9px; }
+.stu-pop.wide .stu-row { padding: 6px 9px; }
+.stu-pop.wide .stu-row span { font-size: 12px; letter-spacing: -.3px; word-break: keep-all; }
+.stu-pop.wide .stu-row b { font-size: 14.5px; margin-top: 1px; word-break: keep-all; }
+.stu-pop.wide .stu-memo { margin-bottom: 11px; padding: 8px 12px; font-size: 14px; }
+.stu-pop.wide .stu-memo p { max-height: 4.6em; overflow: auto; }
+.stu-pop.wide .stu-main .stu-acts { gap: 7px; }
+.stu-pop.wide .stu-main .stu-acts button { padding: 8px 12px; }
+/* 최근 시험 성적 추이 */
+.stu-score { position: relative; box-sizing: border-box; min-height: 118px; margin: 0 0 9px; padding: 7px 10px 4px; border: 1.5px solid #e2cfa9; border-radius: 10px; background: #fffdf6; }
+.stu-score-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.stu-pop .stu-score-top small { font-size: 12px; }
+.stu-score svg { display: block; width: 100%; height: auto; }
+.stu-score .grid { stroke: #ecdfc4; stroke-width: 1; }
+.stu-score .ax { fill: #705039; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.stu-score .now { fill: var(--ink); font-size: 14px; font-weight: bold; }
+.stu-score .line { fill: none; stroke: #3f63b5; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.stu-score .dot { fill: #3f63b5; stroke: #fffdf6; stroke-width: 2; }
+.stu-score .dot.on { stroke: #3f63b5; fill: #ffcf5a; }
+.stu-score .hit { fill: transparent; outline: none; }
+.stu-score-none { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 78px; color: #75655a; font-size: 14px; }
+.stu-tip { position: absolute; bottom: calc(100% - 26px); z-index: 3; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(260px, 92%); padding: 6px 10px; border-radius: 9px; background: #3b2a1f; color: #fff8ea; font-size: 12.5px; pointer-events: none; box-shadow: 0 3px 8px rgba(40, 25, 10, .3); }
+.stu-tip[hidden] { display: none; }
+.stu-tip b { font-size: 14px; margin-right: 7px; }
+.stu-tip p { margin: 1px 0 0; line-height: 1.35; overflow-wrap: anywhere; }
 /* 오른쪽 열은 왼쪽 높이에 맞추고 넘치면 그 안에서 스크롤한다 */
-.stu-side-wrap { position: relative; min-height: 510px; border-left: 2px dashed #e2cfa9; }
+.stu-side-wrap { position: relative; min-height: 480px; border-left: 2px dashed #e2cfa9; }
 .stu-x { z-index: 2; }
 .stu-side { position: absolute; inset: 24px 0 0; overflow: auto; padding: 0 4px 0 20px; overscroll-behavior: contain; }
 .stu-side h4 { margin: 0 0 8px; font-size: 16px; }
@@ -86,6 +111,17 @@
 .stu-field textarea { display: block; box-sizing: border-box; margin: 0; font-size: 14.5px; }
 .stu-acts button:disabled { opacity: .5; cursor: default; }
 .stu-err { color: #b3261e; min-height: 1.4em; }
+
+/* 세로가 짧은 노트북 화면 */
+@media (min-width: 761px) and (max-height: 720px) {
+  #pfStudentDlg { padding: 6px; }
+  .stu-pop.wide { max-height: 97vh; padding: 12px 20px; }
+  .stu-pop.wide .stu-face { width: 88px; }
+  .stu-pop.wide .stu-rows { margin: 7px 0; }
+  .stu-pop.wide .stu-memo { margin-bottom: 8px; padding: 6px 12px; }
+  .stu-pop.wide .stu-memo p { max-height: 3.1em; }
+  .stu-side-wrap { min-height: 420px; }
+}
 
 @media (max-width: 760px) {
   .stu-pop.wide { padding: 18px 16px; }

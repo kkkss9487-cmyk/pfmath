@@ -486,6 +486,81 @@ window.STUDENTS = (function () {
     tSel.focus({ preventScroll: true });
   }
 
+  // ---------- 최근 시험 성적 추이 (꺾은선) ----------
+  function svg(tag, attrs, ...kids) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    n.append(...kids);
+    return n;
+  }
+  // null = 아직 못 받음, [] = 성적 없음
+  function scoresOf(s) {
+    const box = ((window.PF && window.PF.state && window.PF.state()) || {}).scores;
+    if (!box || !box.map) return null;
+    return box.map[s.id && !/^SH-\d+$/.test(s.id) ? 'ID:' + s.id : 'NM:' + s.name] || [];
+  }
+  function fillScores(card, s) {
+    const list = scoresOf(s), sig = JSON.stringify(list);
+    if (card.sig === sig) return;   // 같은 성적이면 보고 있던 툴팁을 지우지 않는다
+    card.sig = sig;
+    const head = (...more) => el('div', { class: 'stu-score-top' }, el('b', {}, '📈 최근 시험 성적 추이'), ...more);
+    if (!list || !list.length) {
+      const wait = !list && data.source === 'live';
+      const twin = !wait && data.students.some(x => x !== s && x.name === s.name);
+      card.replaceChildren(head(), el('p', { class: 'stu-score-none', role: 'status' }, wait ? '성적을 모으는 중이에요…' : '최근 시험 성적 없음',
+        twin && el('small', {}, '이름이 같은 학생이 있어 학생ID가 적힌 성적만 보여요')));
+      return;
+    }
+    const W = 360, H = 88, L = 28, R = 20, T = 20, B = 17, n = list.length;
+    const top = 100, low = Math.max(0, Math.min(60, Math.floor(Math.min(...list.map(v => v[2])) / 20) * 20));
+    const x = i => (n === 1 ? (L + W - R) / 2 : L + 14 + i * (W - L - R - 14) / (n - 1));
+    const y = v => T + (top - Math.max(low, Math.min(top, v))) / (top - low) * (H - T - B);
+    const day = (d, full) => (d ? (full ? d.replace(/-/g, '.') : d.slice(5).replace('-', '.')) : '날짜 없음');
+    const tip = el('div', { class: 'stu-tip', hidden: true });
+    const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `최근 시험 ${n}회 점수` });
+    for (const v of [top, (top + low) / 2, low]) g.append(
+      svg('line', { x1: L, x2: W - 4, y1: y(v), y2: y(v), class: 'grid' }), svg('text', { x: L - 5, y: y(v) + 3.5, class: 'ax', 'text-anchor': 'end' }, String(v)));
+    if (n > 1) g.append(svg('polyline', { points: list.map((v, i) => `${x(i)},${y(v[2])}`).join(' '), class: 'line' }));
+    const show = (i, dot) => {
+      const [d, name, p] = list[i];
+      tip.replaceChildren(el('b', {}, `${p}점`), el('span', {}, day(d, true)), el('p', {}, name));
+      tip.hidden = false;
+      const r = dot.getBoundingClientRect(), half = tip.offsetWidth / 2, at = r.left + r.width / 2 - card.getBoundingClientRect().left;
+      tip.style.left = Math.max(half + 4, Math.min(card.clientWidth - half - 4, at)) + 'px';
+      dot.classList.add('on');
+    };
+    const step = n > 1 ? x(1) - x(0) : W - L - R;
+    list.forEach((v, i) => {
+      const dot = svg('circle', { cx: x(i), cy: y(v[2]), r: 4, class: 'dot' });
+      // 점이 작아 세로 띠 전체를 마우스·손가락·키보드로 고를 수 있게 한다
+      const hit = svg('rect', { x: x(i) - step / 2, y: 0, width: step, height: H, class: 'hit', tabindex: 0, role: 'img', 'aria-label': `${v[1]}, ${day(v[0], true)}, ${v[2]}점` });
+      const hide = () => { tip.hidden = true; dot.classList.remove('on'); };
+      hit.addEventListener('pointerenter', () => show(i, dot));
+      hit.addEventListener('pointerleave', hide);
+      hit.addEventListener('focus', () => show(i, dot));
+      hit.addEventListener('blur', hide);
+      g.append(dot, hit);
+    });
+    const last = list[n - 1];
+    g.append(svg('text', { x: x(n - 1), y: y(last[2]) - 8, class: 'now', 'text-anchor': 'middle' }, String(last[2])));
+    if (n > 1) g.append(svg('text', { x: x(0), y: H - 3, class: 'ax', 'text-anchor': 'middle' }, day(list[0][0])));
+    g.append(svg('text', { x: x(n - 1), y: H - 3, class: 'ax', 'text-anchor': 'middle' }, day(last[0])));
+    card.replaceChildren(head(el('small', {}, n > 1 ? `최근 ${n}회 · 100점 환산` : '1회 기록 · 100점 환산')), g, tip);
+  }
+  // 팝업을 연 채로 새 성적이 오면 그래프만 바꾼다
+  let scoreCard = null;
+  function refreshScores() {
+    if (!scoreCard || !scoreCard.node.isConnected) { scoreCard = null; return; }
+    fillScores(scoreCard.node, data.students.find(x => x.key === scoreCard.key) || scoreCard.s);
+  }
+  // 화면을 연 뒤 한 번, 그다음은 학생 마을을 보는 동안에만 새로 받는다
+  let scoresAsked = false;
+  function warmScores() {
+    if (data.source !== 'live' || window.PF.stale() || (scoresAsked && !inZone())) return;
+    scoresAsked = true;
+    window.PF.loadScores();
+  }
+
   function open(key) {
     const s = data.students.find(x => x.key === key);
     if (!s) return;
@@ -497,6 +572,9 @@ window.STUDENTS = (function () {
     const memo = el('div', { class: 'stu-memo' },
       el('b', {}, '💬 상태 메모'),
       el('p', {}, [s.requests > 0 && `수정요청 ${s.requests}건이 있어요.`, s.att && s.att.memo && `출결 메모: ${s.att.memo}`, s.memo].filter(Boolean).join('\n') || '등록된 메모가 없어요.'));
+    const scores = el('section', { class: 'stu-score', 'aria-label': '최근 시험 성적 추이' });
+    scoreCard = { node: scores, key, s };
+    fillScores(scores, s);
     const side = el('section', { class: 'stu-side', 'aria-label': '상담과 이력' });
     const main = el('div', { class: 'stu-main' },
       el('div', { class: 'stu-head' }, face, el('div', {},
@@ -511,8 +589,9 @@ window.STUDENTS = (function () {
         row('숙제 미제출', num(s.missingHw, '건', '없음'), s.missingHw > 0, '학생별 숙제 제출을 적는 시트가 아직 없어요'),
         row('🎁 룰렛 지급대기', num(s.reward, '건', '없음')),
         row('🔥 연속 스트릭', num(s.streak, '일', '0일')),
-        row('🌱 등록일', s.enrolled ? s.enrolled + (s.isNew ? ' (신규)' : '') : s.isNew ? '신규' : NONE)
+        row('🌱 등록일', s.enrolled ? s.enrolled.slice(2).replace(/-/g, '.') + (s.isNew ? ' 신규' : '') : s.isNew ? '신규' : NONE)
       ),
+      scores,
       memo,
       el('div', { class: 'stu-acts' },
         el('button', { type: 'button', class: 'go', onclick: () => goMypage(s) }, '🏠 마이페이지 대리 접속'),
@@ -554,9 +633,10 @@ window.STUDENTS = (function () {
     );
   }
 
-  window.addEventListener('pf-state', () => { reload(); warmHistory(); });
+  window.addEventListener('pf-state', () => { reload(); refreshScores(); warmHistory(); warmScores(); });
+  window.addEventListener('pf-scores', refreshScores);
   window.addEventListener('pf-sync', renderBar);
-  window.addEventListener('pf-zone-change', () => { close(); if (inZone()) { reload(); warmHistory(); } });
+  window.addEventListener('pf-zone-change', () => { close(); if (inZone()) { reload(); warmHistory(); warmScores(); } });
 
   return { tick, nearest, open, close };
 })();

@@ -382,7 +382,8 @@
         }));
         if (seen) for (const q of reqs) if (!seen.has(q.reqId)) fresh[q.reqId] = Date.now();
         seen = new Set(reqs.map(q => q.reqId));
-        state = { ...j, requests: reqs };
+        // 서버 저장본이 비어 성적이 안 오면, 새로 받을 때까지 앞서 받은 성적을 쓴다
+        state = { ...j, scores: j.scores || (state && state.scores), requests: reqs };
         stale = false;
         okAt = Date.now();
         lastMs = Math.round(performance.now() - t0);
@@ -427,6 +428,24 @@
     if (DEMO) throw new Error('체험 화면에서는 시트를 읽지 않아요');
     if (!token()) throw new Error('먼저 🔑 PF 연결 설정에서 토큰을 넣어 주세요');
     return call(apiUrl(), { method: 'POST', body: JSON.stringify({ ...payload, token: token() }) });
+  }
+
+  // 최근 시험 성적. 서버가 과정별 창고를 모으는 데 오래 걸릴 수 있어 화면을 막지 않고 뒤에서 받는다
+  // 시간 안에 답이 안 와도 서버는 끝까지 모아 저장하고, 다음 동기화 때 함께 온다
+  let scoreAsk = 0;
+  async function loadScores() {
+    if (DEMO || !token() || !state || stale || Date.now() - scoreAsk < 120000) return;
+    const have = state.scores;
+    if (have && Date.now() - have.at < (have.partial ? 300000 : 1800000)) return;
+    scoreAsk = Date.now();
+    const owner = snapOwner();
+    try {
+      const r = await ask({ action: 'student_scores' });
+      if (!r.scores || !state || owner !== snapOwner()) return;
+      state.scores = r.scores;
+      saveSnap();
+      window.dispatchEvent(new Event('pf-scores'));
+    } catch (e) {}
   }
 
   async function createRequest({ fromId, fromName, toId, title, body }) {
@@ -789,6 +808,7 @@
     load,
     post,
     ask,
+    loadScores,
     createRequest,
     findPendingStage8Request,
     queueStage8AutoQa,

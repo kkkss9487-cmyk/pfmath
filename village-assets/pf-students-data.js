@@ -8,6 +8,7 @@
 //   students: [{ id, name, grade:'중2', dayGroup:'월수금', time:'17:00', teacher, enrolledDate:'YYYY-MM-DD', note,
 //                missingOmr:0, missingClinicOmr:0 (missingOmr 가 없을 때 대신 씀), missingHw:0, rewardPending:0, streak:0, requestCount:0, memo:'', isNew:false,
 //                attendance:{ date:'YYYY-MM-DD', status:'출석|지각|결석|보강', memo:'' } }]
+//   scores: { at, partial, map: { 'ID:<학생ID>' 또는 'NM:<이름>': [['YYYY-MM-DD', 시험명, 점수], …오래된 것부터 최대 8개] } }
 //   attRecords: { 'ID:<학생ID>@YYYY-MM-DD': { status, memo } }   ← 출석부 getAttendanceBundle() 과 같은 모양
 window.PF_STUDENT_DATA = (function () {
   'use strict';
