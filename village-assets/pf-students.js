@@ -250,12 +250,7 @@ window.STUDENTS = (function () {
     if (s.reward > 0) b.push(['🎁', `룰렛 지급대기 ${s.reward}건`]);
     if (s.streak >= 2) b.push([`🔥${s.streak}`, `${s.streak}일 연속`]);
     if (s.isNew) b.push(['🌱', '신규 학생']);
-    const memoTxt = (s.att && s.att.memo) || s.memo || '';
     if (s.requests > 0) b.push([`💬요청${s.requests}`, `수정요청 ${s.requests}건`]);
-    else if (memoTxt) {
-      const shortM = memoTxt.replace(/\n/g, ' ').trim();
-      b.push(['💬' + (shortM.length > 6 ? shortM.slice(0, 6) + '…' : shortM), '메모: ' + shortM]);
-    }
     return b;
   }
   function renderLayer() {
