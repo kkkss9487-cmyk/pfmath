@@ -5,7 +5,7 @@ window.STUDENTS = (function () {
   const D = window.PF_STUDENT_DATA;
   const TEACHER_KEY = 'pfV4.students.teacher';
   const MYPAGE = 'index.html?t=1';
-  const SMALL_W = 25;            // 학생 한 명이 차지하는 최소 너비 (세계 좌표)
+  const SMALL_W = 23;            // 학생 한 명이 차지하는 최소 너비 (세계 좌표)
   const BOTTOM = 289;            // 이 아래는 마을로 돌아가는 길
   const GAP = 12;                // 고등부와 중등부 사이 길
   const OTHER = '초등·기타';
@@ -143,17 +143,32 @@ window.STUDENTS = (function () {
   }
 
   function layout() {
-    const list = visible(), tierH = (BOTTOM - topY - GAP) / 2;
-    const maxRows = Math.max(1, Math.min(3, Math.floor((tierH - 10) / 34)));
-    const hasOther = byTeacher().some(s => !D.GRADES.includes(s.grade));
-    const tiers = [{ y: topY, grades: ['고1', '고2', '고3'] }, { y: topY + tierH + GAP, grades: ['중1', '중2', '중3'].concat(hasOther ? [OTHER] : []) }];
+    const list = visible(), base = byTeacher();
+    const countOf = (arr, g) => arr.filter(s => (g === OTHER ? !D.GRADES.includes(s.grade) : s.grade === g)).length;
+    const high = ['고1', '고2', '고3'].filter(g => countOf(base, g) > 0);
+    const mid = ['중1', '중2', '중3', OTHER].filter(g => countOf(base, g) > 0);
+    const active = [];
+    if (high.length) active.push({ grades: high });
+    if (mid.length) active.push({ grades: mid });
+    if (!active.length) active.push({ grades: ['고1', '고2', '고3'] }, { grades: ['중1', '중2', '중3'] });
+    const hasBoth = active.length === 2;
+    const tierH = hasBoth ? (BOTTOM - topY - GAP) / 2 : (BOTTOM - topY);
+    const maxRows = Math.max(1, Math.min(hasBoth ? 3 : 6, Math.floor((tierH - 10) / 34)));
+    const tiers = active.map((t, idx) => ({ y: topY + idx * (tierH + GAP), grades: t.grades }));
     const zones = [], spots = [];
     let need = 1;
     for (const t of tiers) {
-      const zw = (W - 24 - (t.grades.length - 1) * 5) / t.grades.length;
-      const cols = Math.max(3, Math.floor((zw - 6) / SMALL_W)), cell = (zw - 6) / cols;
+      const avail = W - 24 - (t.grades.length - 1) * 5;
+      const minW = Math.min(avail / t.grades.length, 3 * SMALL_W + 8);
+      const extra = Math.max(0, avail - minW * t.grades.length);
+      const weights = t.grades.map(g => Math.max(1, countOf(base, g) - 4));
+      const wSum = weights.reduce((a, b) => a + b, 0) || 1;
+      let curX = 12;
       t.grades.forEach((g, i) => {
-        const z = { grade: g, x: 12 + i * (zw + 5), y: t.y, w: zw, h: tierH };
+        const zw = t.grades.length === 1 ? avail : minW + extra * (weights[i] / wSum);
+        const cols = Math.max(3, Math.floor((zw - 6) / SMALL_W)), cell = (zw - 6) / cols;
+        const z = { grade: g, x: curX, y: t.y, w: zw, h: tierH };
+        curX += zw + 5;
         const mine = list.filter(s => (g === OTHER ? !D.GRADES.includes(s.grade) : s.grade === g));
         z.total = mine.length;
         const cls = new Map();
@@ -185,7 +200,7 @@ window.STUDENTS = (function () {
         spots.push({ s: c.s, art: artOf(c.s), x: z.x + 3 + (col + .5) * z.cell, y: z.y + 10 + (row + 1) * rowH - 6, cell: z.cell, size, tag: c.label || (k === 0 ? c.c : null), seed: hash32(c.s.key) % 4000 });
       });
     }
-    G = { zones, spots, tierH, midY: topY + tierH, size, shown: list.length };
+    G = { zones, spots, tierH, hasBoth, midY: hasBoth ? topY + tierH : topY + tierH / 2, size, shown: list.length };
     drawGround();
     renderLayer();
   }
@@ -212,7 +227,7 @@ window.STUDENTS = (function () {
       c.fillStyle = 'rgba(255,255,255,.35)';
       for (let i = 0; i < 16; i++) { const h = hash32(z.grade + i); c.beginPath(); c.ellipse(z.x + 6 + h % (z.w - 12), z.y + 14 + (h >>> 9) % (z.h - 20), 2.2, .9, 0, 0, 7); c.fill(); }
     }
-    if (typeof propOk === 'function' && propOk('flowers')) for (const x of [150, 372]) c.drawImage(PROPS.flowers, x, G.midY + 1, 13, 10);
+    if (G.hasBoth && typeof propOk === 'function' && propOk('flowers')) for (const x of [150, 372]) c.drawImage(PROPS.flowers, x, G.midY + 1, 13, 10);
   }
   const bgReady = () => typeof BG !== 'undefined' && BG.complete && BG.naturalWidth > 0;
 
@@ -230,9 +245,9 @@ window.STUDENTS = (function () {
   function renderLayer() {
     const put = (n, x, y) => { n.style.left = x * SCALE + 'px'; n.style.top = y * SCALE + 'px'; return n; };
     layer.style.setProperty('--u', SCALE + 'px');
-    const kids = [
+    const kids = G.hasBoth ? [
       put(el('div', { class: 'stu-tier' }, '▲ 고등부 · 중등부 ▼'), W / 2, G.midY + GAP / 2)
-    ];
+    ] : [];
     for (const z of G.zones) {
       const turn = d => e => { e.stopPropagation(); pages[z.grade] = z.page + d; touch(); };
       kids.push(put(el('div', { class: 'stu-sign' }, el('span', {}, `${z.grade} · ${z.total}명`),
