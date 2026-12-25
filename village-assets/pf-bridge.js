@@ -385,6 +385,13 @@
     return j;
   }
 
+  // 읽기 전용 질문. 답만 받고 마을 전체를 새로 불러오지 않는다 (학생 이름·ID 가 주소에 남지 않게 POST 로 보낸다)
+  async function ask(payload) {
+    if (DEMO) throw new Error('체험 화면에서는 시트를 읽지 않아요');
+    if (!token()) throw new Error('먼저 🔑 PF 연결 설정에서 토큰을 넣어 주세요');
+    return call(apiUrl(), { method: 'POST', body: JSON.stringify({ ...payload, token: token() }) });
+  }
+
   async function createRequest({ fromId, fromName, toId, title, body }) {
     if (DEMO) throw new Error('체험 화면에서는 시트에 등록할 수 없어요');
     const booth = BOOTH_DEFS.find(x => x.id === toId);
@@ -744,6 +751,7 @@
     EXAM_STAGES,
     load,
     post,
+    ask,
     createRequest,
     findPendingStage8Request,
     queueStage8AutoQa,

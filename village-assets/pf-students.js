@@ -108,7 +108,7 @@ window.STUDENTS = (function () {
     const chip = (label, on, n, act, off) => el('button', {
       type: 'button', class: 'stu-chip' + (on ? ' on' : '') + (off ? ' off' : ''), 'aria-pressed': String(on),
       title: off ? '아직 연동 전이에요' : '', onclick: e => { act(); e.currentTarget.blur(); }
-    }, label, el('b', {}, off ? '연동 전' : String(n)));
+    }, label, el('b', {}, off ? '—' : String(n)));
     const apply = fn => () => { fn(); resetPages(); touch(); renderBar(); };
     const kids = [chip('전체', !F.day && !F.state && !F.q, all.length, apply(() => { F.day = F.state = F.q = ''; search.value = ''; }))];
     for (const k in DAY) kids.push(chip(DAY[k][0], F.day === k, all.filter(DAY[k][1]).length, apply(() => { F.day = F.day === k ? '' : k; })));
@@ -355,18 +355,121 @@ window.STUDENTS = (function () {
     say(await copied ? `📋 '${s.name}' 이름을 복사했어요. 선생님 화면에서 학생을 찾아 대리 접속해 주세요` : '선생님 화면에서 학생을 찾아 대리 접속해 주세요');
   }
 
-  function open(key, showMemo) {
+  // 전화상담·이력은 팝업을 열 때만 학생별로 받아 1분 동안 다시 쓴다
+  const HIST_MS = 60000, histBox = new Map();
+  async function historyOf(s) {
+    const hit = histBox.get(s.key);
+    if (hit && Date.now() - hit.at < HIST_MS) return hit.data;
+    let got;
+    if (data.source === 'demo') got = (window.PF.state().studentHistory || {})[s.id] || {};
+    else if (data.source === 'live') got = await window.PF.ask({ action: 'student_history', studentId: s.id });
+    else throw new Error('실시간 연동 중일 때 볼 수 있어요');
+    const box = { calls: got.calls || [], issues: got.issues || [] };
+    histBox.set(s.key, { at: Date.now(), data: box });
+    return box;
+  }
+  const ICON = { 전화상담: '📞', 반이동: '🔀', 신규등원: '🌱', 퇴원: '👋' };
+  const dateLabel = d => (d ? d.slice(2).replace(/-/g, '.') : '날짜 없음') + (d > D.todayYmd() ? ' 예정' : '');
+  function logItem(h) {
+    const tags = h.tag.split(/[,·]/).map(t => t.trim()).filter(Boolean).slice(0, 4);
+    const move = h.type === '반이동' && h.from && h.to;
+    return el('li', { class: 'stu-log' },
+      el('div', { class: 'stu-log-top' }, el('time', {}, dateLabel(h.date)), el('b', {}, `${ICON[h.type] || '📌'} ${h.type}`),
+        h.locked && el('span', { class: 'stu-tag lock', title: '원장전용 기록이라 결론만 보여요' }, '🔒 원장전용'), ...tags.map(t => el('span', { class: 'stu-tag' }, t))),
+      move && el('p', { class: 'stu-move-line' }, `${h.from} → ${h.to}`),
+      !move && h.to && el('p', {}, h.to),
+      h.text && el('p', {}, h.text));
+  }
+  async function showHistory(side, s) {
+    const run = side.run = {};
+    side.replaceChildren(el('p', { class: 'stu-none', role: 'status' }, '이력을 불러오는 중…'));
+    let box;
+    try { box = await historyOf(s); } catch (e) {
+      if (side.run !== run) return;
+      const old = /지원하지 않는/.test(e.message);
+      side.replaceChildren(el('p', { class: 'stu-none', role: 'alert' }, old ? '서버가 새 버전으로 바뀌는 중이에요. 1분 뒤 다시 열어 주세요' : `이력을 불러오지 못했어요. ${e.message}`),
+        data.source === 'live' && el('button', { type: 'button', class: 'stu-retry', onclick: () => showHistory(side, s) }, '다시 불러오기'));
+      return;
+    }
+    if (side.run !== run) return;   // 기다리는 사이 반 이동 화면으로 바뀌었다
+    const part = (title, list, none) => [el('h4', {}, title, el('small', {}, `${list.length}건`)),
+      list.length ? el('ol', { class: 'stu-logs' }, ...list.map(logItem)) : el('p', { class: 'stu-none' }, none)];
+    side.replaceChildren(
+      ...part('📞 최근 전화상담 결론', box.calls, '전화상담 기록이 없어요'),
+      ...part('🗂️ 반이동·신규·특이사항', box.issues, '남아 있는 이력이 없어요'));
+    side.scrollTop = 0;
+  }
+
+  // 명부 탭은 다른 시트를 자동으로 불러오는 수식이라 고치지 않는다. 이력에 예약만 남긴다
+  function showMove(side, s) {
+    side.run = {};
+    const now = mainClass(s), slots = new Map();
+    for (const x of data.students) for (const c of x.classes) {
+      if (!c.teacher || !c.dayGroup || !c.time) continue;
+      const k = [c.teacher, c.dayGroup, c.time].join('|');
+      if (!slots.has(k)) slots.set(k, { ...c, n: 0 });
+      slots.get(k).n++;
+    }
+    const all = [...slots.values()], ko = (a, b) => a.localeCompare(b, 'ko');
+    const names = [...new Set(all.map(c => c.teacher))].sort(ko);
+    const tSel = el('select', {}, ...names.map(n => el('option', { value: n }, n + ' 선생님')));
+    const cSel = el('select', {});
+    const day = el('input', { type: 'date', min: D.todayYmd() });
+    const memo = el('textarea', { rows: 2, maxLength: 300, placeholder: '예: 학원 시간이 겹쳐서 이동' });
+    const err = el('p', { class: 'stu-err', role: 'alert' });
+    const go = el('button', { type: 'button', class: 'go' }, '🔀 이동 예약 남기기');
+    const mine = c => s.classes.some(m => m.teacher === c.teacher && m.dayGroup === c.dayGroup && m.time === c.time);
+    let list = [];
+    const pickClass = () => { const c = list[cSel.value]; if (c) day.value = D.nextClassDate(c.days); go.disabled = !c; };
+    const pickTeacher = () => {
+      list = all.filter(c => c.teacher === tSel.value && !mine(c)).sort((a, b) => ko(a.label, b.label));
+      cSel.replaceChildren(...(list.length ? list.map((c, i) => el('option', { value: String(i) }, `${c.label} · 지금 ${c.n}명`)) : [el('option', { value: '' }, '옮길 수 있는 다른 반이 없어요')]));
+      pickClass();
+    };
+    tSel.onchange = pickTeacher;
+    cSel.onchange = pickClass;
+    if (names.includes(now.teacher)) tSel.value = now.teacher;
+    pickTeacher();
+    go.onclick = async () => {
+      const c = list[cSel.value];
+      if (!c) return;
+      if (!day.value) { err.textContent = '이동일을 골라 주세요'; return; }
+      go.disabled = true; err.textContent = ''; go.textContent = '저장하는 중…';
+      try {
+        const r = await window.PF.post({ action: 'student_move', studentId: s.id, teacher: c.teacher, dayGroup: c.dayGroup, time: c.time, date: day.value, memo: memo.value });
+        histBox.delete(s.key);
+        say(r.duplicated ? '이미 남겨 둔 같은 예약이 있어요' : `🔀 ${s.name} 학생의 이동 예약을 이력에 남겼어요. 원본 명부도 고쳐 주세요`);
+        if (side.isConnected) showHistory(side, s);
+      } catch (e) {
+        err.textContent = e.message; go.disabled = false; go.textContent = '🔀 이동 예약 남기기';
+      }
+    };
+    const field = (label, input) => el('label', { class: 'stu-field' }, el('span', {}, label), input);
+    side.replaceChildren(
+      el('h4', {}, '🔀 반 이동 예약'),
+      el('p', { class: 'stu-note' }, el('b', {}, '이력에 예약만 남고 반은 바로 바뀌지 않아요.'), el('br'),
+        "실제 반은 원본 '재원생명부' 시트에서 바꿔 주세요. 그러면 캐릭터도 옮겨 가요."),
+      el('p', {}, `지금 반: ${now.teacher ? now.teacher + ' 선생님 · ' : ''}${now.label}`),
+      field('옮길 선생님', tSel), field('요일·시간 (반)', cSel), field('이동일', day), field('이동 메모 (선택)', memo), err,
+      el('div', { class: 'stu-acts' }, go, el('button', { type: 'button', onclick: () => showHistory(side, s) }, '← 이력으로 돌아가기')));
+    side.scrollTop = 0;
+    if (matchMedia('(max-width: 760px)').matches) side.scrollIntoView({ block: 'start' });
+    tSel.focus({ preventScroll: true });
+  }
+
+  function open(key) {
     const s = data.students.find(x => x.key === key);
     if (!s) return;
     const g = D.genderOf(s);
     const face = el('img', { src: artUrl(artOf(s)), alt: '', class: 'stu-face' });
-    const WAIT = '연동 전';
-    const num = (v, unit, zero) => (v === null ? WAIT : v > 0 ? v + unit : zero);
-    const row = (k, v, red) => el('div', { class: 'stu-row' + (v === WAIT ? ' wait' : red ? ' red' : '') }, el('span', {}, k), el('b', {}, v));
+    const NONE = '—';   // 아직 자료가 없는 칸. 이유는 마우스를 올리면 나온다
+    const num = (v, unit, zero) => (v === null ? NONE : v > 0 ? v + unit : zero);
+    const row = (k, v, red, why) => el('div', { class: 'stu-row' + (v === NONE ? ' wait' : red ? ' red' : ''), title: v === NONE ? why || '아직 모아 둔 자료가 없어요' : '' }, el('span', {}, k), el('b', {}, v));
     const memo = el('div', { class: 'stu-memo' },
       el('b', {}, '💬 상태 메모'),
       el('p', {}, [s.requests > 0 && `수정요청 ${s.requests}건이 있어요.`, s.att && s.att.memo && `출결 메모: ${s.att.memo}`, s.memo].filter(Boolean).join('\n') || '등록된 메모가 없어요.'));
-    dialog(
+    const side = el('section', { class: 'stu-side', 'aria-label': '상담과 이력' });
+    const main = el('div', { class: 'stu-main' },
       el('div', { class: 'stu-head' }, face, el('div', {},
         el('h3', {}, s.name),
         el('p', {}, s.grade),
@@ -374,12 +477,12 @@ window.STUDENTS = (function () {
         el('small', {}, `${g.gender === 'm' ? '👦 남학생' : '👧 여학생'} 아바타 · ${g.source === 'manual' ? '직접 바꿈' : g.source === 'name' ? '이름으로 추정' : '추정 (확인 필요)'}`)
       )),
       el('div', { class: 'stu-rows' },
-        row('오늘 출결', s.att && s.att.status ? s.att.status : s.attLinked ? (D.isToday(s) ? '기록 전' : '오늘 수업 없음') : WAIT, D.isAbsent(s)),
-        row('OMR 미제출', num(s.missingOmr, '건', '없음'), s.missingOmr > 0),
-        row('숙제 미제출', num(s.missingHw, '건', '없음'), s.missingHw > 0),
+        row('오늘 출결', s.att && s.att.status ? s.att.status : s.attLinked ? (D.isToday(s) ? '기록 전' : '오늘 수업 없음') : NONE, D.isAbsent(s)),
+        row(s.clinicOnly ? '클리닉 OMR 미제출' : 'OMR 미제출', num(s.missingOmr, '건', '없음'), s.missingOmr > 0),
+        row('숙제 미제출', num(s.missingHw, '건', '없음'), s.missingHw > 0, '학생별 숙제 제출을 적는 시트가 아직 없어요'),
         row('🎁 룰렛 지급대기', num(s.reward, '건', '없음')),
         row('🔥 연속 스트릭', num(s.streak, '일', '0일')),
-        row('🌱 등록일', s.enrolled ? s.enrolled + (s.isNew ? ' (신규)' : '') : s.isNew ? '신규' : WAIT)
+        row('🌱 등록일', s.enrolled ? s.enrolled + (s.isNew ? ' (신규)' : '') : s.isNew ? '신규' : NONE)
       ),
       memo,
       el('div', { class: 'stu-acts' },
@@ -389,9 +492,12 @@ window.STUDENTS = (function () {
           touch();
           open(key);
           say(r.saved ? `${r.gender === 'm' ? '👦 남학생' : '👧 여학생'}으로 바꿔 저장했어요` : '브라우저 저장 공간이 부족해 바꾸지 못했어요');
-        } }, '👦↔👧 성별 전환')
+        } }, '👦↔👧 성별 전환'),
+        el('button', { type: 'button', onclick: () => showMove(side, s) }, '🔀 반 이동')
       )
     );
+    dialog(el('div', { class: 'stu-cols' }, main, el('div', { class: 'stu-side-wrap' }, side))).classList.add('wide');
+    showHistory(side, s);
   }
 
   function openRoster() {

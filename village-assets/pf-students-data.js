@@ -4,9 +4,9 @@
 //   1) 빌리지 상태 JSON(PF.state())의 students 배열  ← 서버가 보내기 시작하면 자동 연결
 //   2) 이 기기에 붙여넣어 둔 명부 (localStorage)
 //
-// 상태 JSON 약속 (id·name 외에는 모두 선택, 없는 값은 화면에 '연동 전'으로 표시)
+// 상태 JSON 약속 (id·name 외에는 모두 선택, 없는 값은 화면에 '—'로 표시)
 //   students: [{ id, name, grade:'중2', dayGroup:'월수금', time:'17:00', teacher, enrolledDate:'YYYY-MM-DD', note,
-//                missingOmr:0, missingHw:0, rewardPending:0, streak:0, requestCount:0, memo:'', isNew:false,
+//                missingOmr:0, missingClinicOmr:0 (missingOmr 가 없을 때 대신 씀), missingHw:0, rewardPending:0, streak:0, requestCount:0, memo:'', isNew:false,
 //                attendance:{ date:'YYYY-MM-DD', status:'출석|지각|결석|보강', memo:'' } }]
 //   attRecords: { 'ID:<학생ID>@YYYY-MM-DD': { status, memo } }   ← 출석부 getAttendanceBundle() 과 같은 모양
 window.PF_STUDENT_DATA = (function () {
@@ -31,6 +31,15 @@ window.PF_STUDENT_DATA = (function () {
   function daysSince(v) {
     const d = ymd(v);
     return d ? Math.round((Date.parse(todayYmd()) - Date.parse(d)) / 86400000) : null;
+  }
+
+  // 오늘 다음으로 그 반 수업이 있는 날
+  function nextClassDate(days) {
+    for (let i = 1; i <= 7; i++) {
+      const d = new Date(kstNow().getTime() + i * 86400000);
+      if (days.includes('일월화수목금토'[d.getUTCDay()])) return d.toISOString().slice(0, 10);
+    }
+    return todayYmd();
   }
 
   // ---------- 이름 → 성별 추정 ----------
@@ -90,7 +99,7 @@ window.PF_STUDENT_DATA = (function () {
       // 'SH-행번호' 는 명부 줄이 바뀌면 달라지는 임시 ID 라 이름·학년으로 대신한다
       const key = id && !/^SH-\d+$/.test(id) ? 'ID:' + id : `NM:${name}|${grade}`;
       const days = normDays(r.dayGroup), time = normTime(r.time);
-      const cls = { days, time, teacher, label: [str(r.dayGroup) || '요일 미정', time].filter(Boolean).join(' ') };
+      const cls = { days, dayGroup: str(r.dayGroup), time, teacher, label: [str(r.dayGroup) || '요일 미정', time].filter(Boolean).join(' ') };
       const old = byKey.get(key);
       if (old) {   // 같은 학생이 여러 반에 있으면 한 명으로 합친다
         if (!old.classes.some(c => c.label === cls.label && c.teacher === teacher)) old.classes.push(cls);
@@ -106,7 +115,7 @@ window.PF_STUDENT_DATA = (function () {
         key, id, name, grade, classes: [cls],
         attLinked: !!(recs || own),
         att: att ? { status: str(att.status), memo: str(att.memo) } : null,
-        missingOmr: count(r.missingOmr), missingHw: count(r.missingHw),
+        missingOmr: count(r.missingOmr ?? r.missingClinicOmr), clinicOnly: r.missingOmr == null, missingHw: count(r.missingHw),
         reward: count(r.rewardPending), streak: count(r.streak), requests: count(r.requestCount),
         memo: [str(r.memo), str(r.note)].filter(Boolean).join('\n'),
         enrolled: ymd(r.enrolledDate),
@@ -166,5 +175,5 @@ window.PF_STUDENT_DATA = (function () {
     return { source: 'none', students: [] };
   }
 
-  return { GRADES, load, normalize, guessGender, genderOf, toggleGender, parseRoster, saveRoster, clearRoster, isAbsent, missing, isAlert, isToday, inDays, todayDow };
+  return { GRADES, load, normalize, guessGender, genderOf, toggleGender, parseRoster, saveRoster, clearRoster, isAbsent, missing, isAlert, isToday, inDays, todayDow, todayYmd, nextClassDate };
 })();
