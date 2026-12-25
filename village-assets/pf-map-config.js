@@ -37,7 +37,10 @@ window.PF_MAP_CONFIG = (function () {
   const PORTAL = {
     villageToHome: { triggerX: 522, yMin: 104, yMax: 206, signX: 516, signY: 148, returnX: 486, returnY: 152 },
     homeToVillage: { triggerX: 44, yMin: 112, yMax: 194, signX: 56, signY: 148, enterX: 88, enterY: 154 },
-    homeDailyPos: { x: 358, y: 172 }
+    homeDailyPos: { x: 358, y: 172 },
+    // 북쪽 돌길 ↔ 학생 마을 (학생 마을은 아래쪽 가운데로 들어온다)
+    villageToStudents: { triggerY: 44, xMin: 246, xMax: 302, signX: 274, signY: 58, returnX: 274, returnY: 78 },
+    studentsToVillage: { triggerY: 299, xMin: 234, xMax: 314, signX: 274, signY: 298, enterX: 274, enterY: 288 }
   };
 
   const HUBS = {
@@ -103,7 +106,7 @@ window.PF_MAP_CONFIG = (function () {
   };
 })();
 
-// 2존 맵 관리자 (마을 'village' ↔ 동쪽 내 집 'home')
+// 3존 맵 관리자 (마을 'village' ↔ 동쪽 내 집 'home' · 북쪽 학생 마을 'students')
 window.PF_ZONE = (function () {
   'use strict';
   let current = 'village';
@@ -111,6 +114,7 @@ window.PF_ZONE = (function () {
 
   function isVisible(agentId) {
     if (!agentId) return current === 'village';
+    if (current === 'students') return false;   // 학생 마을에는 에이전트 주민이 없다
     if (current === 'home') return agentId === 'daily';
     return agentId !== 'daily';
   }
@@ -122,7 +126,7 @@ window.PF_ZONE = (function () {
       el.id = 'pfZoneFade';
       document.body.appendChild(el);
     }
-    el.className = 'pf-zone-fade ' + (direction === 'to-home' ? 'slide-left' : 'slide-right');
+    el.className = 'pf-zone-fade ' + direction;
     void el.offsetWidth;
     el.classList.add('on');
     clearTimeout(el._t);
@@ -130,17 +134,17 @@ window.PF_ZONE = (function () {
   }
 
   function set(nextZone, opts) {
-    const z = nextZone === 'home' ? 'home' : 'village';
+    const z = nextZone === 'home' || nextZone === 'students' ? nextZone : 'village';
     const now = performance.now();
     if (z === current) return false;
     if (!(opts && opts.force) && now - lastSwitchAt < 550) return false;
     lastSwitchAt = now;
     const prev = current;
     current = z;
-    flashCurtain(z === 'home' ? 'to-home' : 'to-village');
+    flashCurtain('to-' + z);
     window.dispatchEvent(new CustomEvent('pf-zone-change', { detail: { zone: z, prev } }));
     if (typeof toast === 'function' && !(opts && opts.silent)) {
-      toast(z === 'home' ? '🏡 내 집 (개인일상 하우스)으로 들어왔어요!' : '🌳 PF 에이전트 마을로 나왔어요!');
+      toast(z === 'home' ? '🏡 내 집 (개인일상 하우스)으로 들어왔어요!' : z === 'students' ? '🎓 PF 학생 마을에 도착했어요!' : '🌳 PF 에이전트 마을로 나왔어요!');
     }
     return true;
   }
@@ -149,6 +153,6 @@ window.PF_ZONE = (function () {
     get current() { return current; },
     isVisible,
     set,
-    toggle: () => set(current === 'home' ? 'village' : 'home')
+    toggle: () => set(current === 'village' ? 'home' : 'village')
   };
 })();

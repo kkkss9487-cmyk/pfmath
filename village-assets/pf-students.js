@@ -1,0 +1,399 @@
+// PF 학생 마을 — 마을 북쪽 길 너머의 중등부·고등부 캠퍼스 (화면)
+// 자료 읽기·성별 추정은 pf-students-data.js, 구역 전환은 pf-map-config.js(PF_ZONE), 걷기는 pf-teacher.js 가 맡는다.
+window.STUDENTS = (function () {
+  'use strict';
+  const D = window.PF_STUDENT_DATA;
+  const TEACHER_KEY = 'pfV4.students.teacher';
+  const MYPAGE = 'index.html?t=1';
+  const SMALL_W = 25;            // 학생 한 명이 차지하는 최소 너비 (세계 좌표)
+  const BOTTOM = 289;            // 이 아래는 마을로 돌아가는 길
+  const GAP = 12;                // 고등부와 중등부 사이 길
+  const OTHER = '초등·기타';
+  const PLOT = { 중1: '#d9f0cf', 중2: '#cfeaf2', 중3: '#fdeec4', [OTHER]: '#f1e6d6', 고1: '#e4dcf7', 고2: '#fbdce3', 고3: '#d5e3fa' };
+
+  const $ = id => document.getElementById(id);
+  const say = m => { if (typeof toast === 'function') toast(m); };
+  const inZone = () => !!(window.PF_ZONE && window.PF_ZONE.current === 'students');
+  const hash32 = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+  function el(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (k in n && k !== 'list') n[k] = v;
+      else n.setAttribute(k, v);
+    }
+    n.append(...kids.filter(c => c != null && c !== false));
+    return n;
+  }
+
+  // ---------- 1. SD 학생 캐릭터 (디자이너 방 제작 남 3종·여 3종, 512×512 투명 PNG) ----------
+  const ART_SIZE = 512, ART_FOOT = 478, ART_BODY = 436;   // 그림 한 변 · 발바닥 위치 · 머리끝~발바닥 키 (6종 공통)
+  const artUrl = k => `village-assets/students/${k}.png`;
+  // 성별은 추정·직접 바꾼 값을 따르고, 3종 중 하나는 학생 고유 ID 로 고정한다
+  const artOf = s => `stu_${D.genderOf(s).gender === 'm' ? 'boy' : 'girl'}_${(hash32(s.key) >>> 3) % 3 + 1}`;
+
+  const SPRITES = {};
+  function loadSprites() {
+    for (const g of ['boy', 'girl']) for (let i = 1; i <= 3; i++) {
+      const im = new Image();
+      im.onload = () => {   // 작게 그려도 선이 거칠지 않게 절반 크기로 한 번 줄여 둔다
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = ART_SIZE / 2;
+        const c = cv.getContext('2d');
+        c.imageSmoothingQuality = 'high';
+        c.drawImage(im, 0, 0, cv.width, cv.height);
+        SPRITES[`stu_${g}_${i}`] = cv;
+      };
+      im.src = artUrl(`stu_${g}_${i}`);
+    }
+  }
+
+  // ---------- 2. 자료·필터 ----------
+  let data = { source: 'none', students: [] };
+  let teacher = '';
+  try { teacher = localStorage.getItem(TEACHER_KEY) || ''; } catch (e) {}
+  const F = { q: '', day: '', state: '' };
+  const pages = {};
+  let ver = 0;                        // 자료·필터가 바뀔 때마다 올려 배치를 다시 짠다
+  const touch = () => { ver++; };
+  const resetPages = () => { for (const k in pages) delete pages[k]; };
+
+  const DAY = { mwf: ['월수금', s => D.inDays(s, '월수금')], tts: ['화목토', s => D.inDays(s, '화목토')] };
+  const STATE = {
+    today: { label: '📍 오늘 등원', test: D.isToday, linked: () => true },
+    alert: { label: '🔴 미제출·결석', test: D.isAlert, linked: a => a.some(s => s.attLinked || s.missingOmr !== null || s.missingHw !== null) },
+    reward: { label: '🎁 지급대기', test: s => s.reward > 0, linked: a => a.some(s => s.reward !== null) },
+    fresh: { label: '🌱 신규', test: s => s.isNew, linked: a => a.some(s => s.newLinked) }
+  };
+  const byTeacher = () => data.students.filter(s => !teacher || s.classes.some(c => c.teacher === teacher));
+  function visible() {
+    const q = F.q.replace(/\s/g, '');
+    return byTeacher().filter(s => (!q || s.name.replace(/\s/g, '').includes(q)) && (!F.day || DAY[F.day][1](s)) && (!F.state || STATE[F.state].test(s)));
+  }
+  // 요일 필터 중이거나 선생님을 골랐으면 그 조건에 맞는 반을 대표 반으로 쓴다
+  function mainClass(s) {
+    const set = F.day ? DAY[F.day][0] : '';
+    return s.classes.find(c => (!teacher || c.teacher === teacher) && (!set || (c.days && [...c.days].every(d => set.includes(d))))) || s.classes[0];
+  }
+
+  function reload() {
+    data = D.load();
+    if (teacher && !data.students.some(s => s.classes.some(c => c.teacher === teacher))) teacher = '';
+    touch();
+    renderBar();
+  }
+
+  // ---------- 3. 상단 검색·필터 줄 ----------
+  let bar = null, search = null;
+  function buildBar() {
+    if (bar) return;
+    search = el('input', {
+      type: 'search', placeholder: '🔍 이름 검색', autocomplete: 'off', 'aria-label': '학생 이름 검색',
+      oninput: () => { F.q = search.value; resetPages(); touch(); renderBar(); },
+      onkeydown: e => { if (e.key === 'Escape' || e.key === 'Enter') search.blur(); }
+    });
+    bar = el('div', { id: 'pfStuBar', role: 'toolbar', 'aria-label': '학생 마을 검색과 필터' }, search, el('div', { class: 'stu-chips' }));
+    document.body.append(bar);
+  }
+  function renderBar() {
+    if (!bar) return;
+    const all = byTeacher(), box = bar.querySelector('.stu-chips');
+    const chip = (label, on, n, act, off) => el('button', {
+      type: 'button', class: 'stu-chip' + (on ? ' on' : '') + (off ? ' off' : ''), 'aria-pressed': String(on),
+      title: off ? '아직 연동 전이에요' : '', onclick: e => { act(); e.currentTarget.blur(); }
+    }, label, el('b', {}, off ? '연동 전' : String(n)));
+    const apply = fn => () => { fn(); resetPages(); touch(); renderBar(); };
+    const kids = [chip('전체', !F.day && !F.state && !F.q, all.length, apply(() => { F.day = F.state = F.q = ''; search.value = ''; }))];
+    for (const k in DAY) kids.push(chip(DAY[k][0], F.day === k, all.filter(DAY[k][1]).length, apply(() => { F.day = F.day === k ? '' : k; })));
+    for (const k in STATE) {
+      const f = STATE[k], off = all.length > 0 && !f.linked(all);
+      kids.push(chip(f.label, F.state === k, all.filter(f.test).length,
+        off ? () => say(`${f.label} 자료는 아직 연동 전이에요`) : apply(() => { F.state = F.state === k ? '' : k; }), off));
+    }
+    const names = [...new Set(data.students.flatMap(s => s.classes.map(c => c.teacher)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+    if (names.length > 1) {
+      const sel = el('select', { 'aria-label': '담당 선생님', onchange: () => {
+        teacher = sel.value;
+        try { localStorage.setItem(TEACHER_KEY, teacher); } catch (e) {}
+        sel.blur(); resetPages(); touch(); renderBar();
+      } }, el('option', { value: '' }, '모든 선생님'), ...names.map(n => el('option', { value: n }, n + ' 선생님')));
+      sel.value = teacher;
+      kids.push(sel);
+    }
+    const SRC = { demo: '체험 자료', live: '실시간 연동', local: '이 기기 명부', none: '명부 연결 필요' };
+    kids.push(el('button', { type: 'button', class: 'stu-src ' + data.source, onclick: openRoster, title: '학생 명부 연결 상태' }, '📥 ' + SRC[data.source]));
+    box.replaceChildren(...kids);
+  }
+
+  // ---------- 4. 배치 (위 고등부 · 아래 중등부) ----------
+  let G = null, layer = null, measuredAt = 0, topY = 40;
+  function measure(now) {
+    if (now - measuredAt < 200 && G) return;
+    measuredAt = now;
+    const tb = $('pfTopBar'), wrap = $('wrap');
+    const barTop = tb ? Math.round(tb.getBoundingClientRect().bottom) : 0;
+    if (bar.style.top !== barTop + 'px') bar.style.top = barTop + 'px';
+    const free = (bar.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) / SCALE + 4;
+    topY = Math.round(Math.max(12, Math.min(120, free)));
+  }
+
+  function layout() {
+    const list = visible(), tierH = (BOTTOM - topY - GAP) / 2;
+    const maxRows = Math.max(1, Math.min(3, Math.floor((tierH - 10) / 34)));
+    const hasOther = byTeacher().some(s => !D.GRADES.includes(s.grade));
+    const tiers = [{ y: topY, grades: ['고1', '고2', '고3'] }, { y: topY + tierH + GAP, grades: ['중1', '중2', '중3'].concat(hasOther ? [OTHER] : []) }];
+    const zones = [], spots = [];
+    let need = 1;
+    for (const t of tiers) {
+      const zw = (W - 24 - (t.grades.length - 1) * 5) / t.grades.length;
+      const cols = Math.max(3, Math.floor((zw - 6) / SMALL_W)), cell = (zw - 6) / cols;
+      t.grades.forEach((g, i) => {
+        const z = { grade: g, x: 12 + i * (zw + 5), y: t.y, w: zw, h: tierH };
+        const mine = list.filter(s => (g === OTHER ? !D.GRADES.includes(s.grade) : s.grade === g));
+        z.total = mine.length;
+        const cls = new Map();
+        for (const s of mine) { const c = mainClass(s), k = c.label + '|' + c.teacher; if (!cls.has(k)) cls.set(k, { ...c, list: [] }); cls.get(k).list.push(s); }
+        // 반마다 이어서 세우고, 한 줄에 통째로 못 들어가면 다음 줄에서 시작한다
+        const cells = [];
+        for (const c of [...cls.values()].sort((a, b) => a.label.localeCompare(b.label, 'ko'))) {
+          const left = cols - (cells.length % cols);
+          // 반 이름표가 옆 반과 겹치지 않게 새 반은 줄 처음이나 가운데에서만 시작한다
+          const half = Math.ceil(cols / 2), used = cells.length % cols;
+          if (used && (used > half || c.list.length > cols - half)) for (let k = 0; k < left; k++) cells.push(null);
+          else if (used) while (cells.length % cols < half) cells.push(null);
+          c.list.sort((a, b) => a.name.localeCompare(b.name, 'ko')).forEach((s, k) => cells.push({ s, label: k === 0 ? c : null, c }));
+        }
+        need = Math.max(need, Math.min(maxRows, Math.ceil(cells.length / cols)));
+        zones.push(Object.assign(z, { cells, cols, cell }));
+      });
+    }
+    // 학생이 적으면 줄 수를 줄이고 그만큼 크게 그린다
+    const rows = Math.min(maxRows, Math.max(2, need));
+    const rowH = Math.min(50, (tierH - 10) / rows), size = Math.min(34, rowH - 13);
+    for (const z of zones) {
+      const per = z.cols * rows;
+      z.pages = Math.max(1, Math.ceil(z.cells.length / per));
+      z.page = Math.min(pages[z.grade] || 0, z.pages - 1);
+      z.cells.slice(z.page * per, (z.page + 1) * per).forEach((c, k) => {
+        if (!c) return;
+        const col = k % z.cols, row = Math.floor(k / z.cols);
+        spots.push({ s: c.s, art: artOf(c.s), x: z.x + 3 + (col + .5) * z.cell, y: z.y + 10 + (row + 1) * rowH - 6, cell: z.cell, size, tag: c.label || (k === 0 ? c.c : null), seed: hash32(c.s.key) % 4000 });
+      });
+    }
+    G = { zones, spots, tierH, midY: topY + tierH, size, shown: list.length };
+    drawGround();
+    renderLayer();
+  }
+
+  // 배경: 계절 그림 위에 운동장과 학년별 잔디를 얹어 한 장으로 만들어 둔다
+  const ground = document.createElement('canvas');
+  function drawGround() {
+    ground.width = W * R; ground.height = H * R;
+    const c = ground.getContext('2d');
+    c.scale(R, R); c.imageSmoothingQuality = 'high';
+    if (bgReady()) c.drawImage(BG, 0, 0, W, H); else { c.fillStyle = '#cfe8b8'; c.fillRect(0, 0, W, H); }
+    const y0 = topY - 5;
+    c.fillStyle = '#eedfc2'; c.strokeStyle = '#b89367'; c.lineWidth = 2;
+    c.beginPath(); c.roundRect(5, y0, W - 10, BOTTOM + 3 - y0, 12); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,252,240,.85)'; c.lineWidth = 1;
+    c.beginPath(); c.roundRect(7, y0 + 2, W - 14, BOTTOM - 1 - y0, 10); c.stroke();
+    // 입구 길
+    c.fillStyle = '#e6d1aa'; c.beginPath(); c.rect(244, BOTTOM - 3, 60, H - BOTTOM + 3); c.fill();
+    c.strokeStyle = 'rgba(160,122,80,.45)'; c.lineWidth = .7;
+    for (let y = BOTTOM + 1; y < H; y += 5) for (let x = 246 + ((y / 5) & 1) * 5; x < 300; x += 11) c.strokeRect(x, y, 10, 4.4);
+    for (const z of G.zones) {
+      c.fillStyle = PLOT[z.grade]; c.strokeStyle = 'rgba(122,82,51,.45)'; c.lineWidth = 1;
+      c.beginPath(); c.roundRect(z.x, z.y, z.w, z.h, 8); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.35)';
+      for (let i = 0; i < 16; i++) { const h = hash32(z.grade + i); c.beginPath(); c.ellipse(z.x + 6 + h % (z.w - 12), z.y + 14 + (h >>> 9) % (z.h - 20), 2.2, .9, 0, 0, 7); c.fill(); }
+    }
+    if (typeof propOk === 'function' && propOk('flowers')) for (const x of [150, 372]) c.drawImage(PROPS.flowers, x, G.midY + 1, 13, 10);
+  }
+  const bgReady = () => typeof BG !== 'undefined' && BG.complete && BG.naturalWidth > 0;
+
+  // ---------- 5. 글자·배지 (HTML) ----------
+  function badgesOf(s) {
+    const b = [];
+    if (D.isAbsent(s)) b.push(['🔴 결석', '오늘 결석', 'red']);
+    if (D.missing(s) > 0) b.push([`🔴${D.missing(s)}`, `숙제·OMR 미제출 ${D.missing(s)}건`, 'red']);
+    if (s.reward > 0) b.push(['🎁', `룰렛 지급대기 ${s.reward}건`]);
+    if (s.streak >= 2) b.push([`🔥${s.streak}`, `${s.streak}일 연속`]);
+    if (s.isNew) b.push(['🌱', '신규 학생']);
+    if (s.requests > 0 || s.memo) b.push(['💬', s.requests > 0 ? `수정요청 ${s.requests}건` : '메모 있음']);
+    return b;
+  }
+  function renderLayer() {
+    const put = (n, x, y) => { n.style.left = x * SCALE + 'px'; n.style.top = y * SCALE + 'px'; return n; };
+    layer.style.setProperty('--u', SCALE + 'px');
+    const kids = [
+      put(el('div', { class: 'stu-tier' }, '▲ 고등부 · 중등부 ▼'), W / 2, G.midY + GAP / 2)
+    ];
+    for (const z of G.zones) {
+      const turn = d => e => { e.stopPropagation(); pages[z.grade] = z.page + d; touch(); };
+      kids.push(put(el('div', { class: 'stu-sign' }, el('span', {}, `${z.grade} · ${z.total}명`),
+        z.pages > 1 && el('button', { type: 'button', disabled: z.page === 0, onclick: turn(-1), 'aria-label': z.grade + ' 이전 학생들' }, '◀'),
+        z.pages > 1 && el('small', {}, `${z.page + 1}/${z.pages}`),
+        z.pages > 1 && el('button', { type: 'button', disabled: z.page === z.pages - 1, onclick: turn(1), 'aria-label': z.grade + ' 다음 학생들' }, '▶')
+      ), z.x + z.w / 2, z.y + 4.5));
+    }
+    for (const p of G.spots) {
+      const bs = badgesOf(p.s);
+      if (p.tag) kids.push(put(el('div', { class: 'stu-class' }, p.tag.label), p.x - p.cell / 2 + 1, p.y - p.size - 7));
+      const b = el('button', {
+        type: 'button', class: 'stu', title: [p.s.name, ...bs.map(x => x[1])].join(' · '),
+        onclick: e => { e.stopPropagation(); e.currentTarget.blur(); open(p.s.key); }
+      }, bs.length > 0 && el('span', { class: 'stu-badge' + (bs[0][2] ? ' red' : '') }, bs.slice(0, 2).map(x => x[0]).join(' ') + (bs.length > 2 ? '⋯' : '')), el('span', { class: 'stu-name' }, p.s.name));
+      b.style.width = p.cell * SCALE + 'px';
+      b.style.height = (p.size + 5.5) * SCALE + 'px';
+      b.style.zIndex = String(Math.round(p.y));
+      kids.push(put(b, p.x, p.y - p.size));
+    }
+    if (!G.shown) {
+      const none = data.source === 'none';
+      kids.push(put(el('div', { class: 'stu-empty' },
+        el('b', {}, none ? '🎓 아직 연결된 학생 명부가 없어요' : '조건에 맞는 학생이 없어요'),
+        none && el('span', {}, '명부 시트를 복사해 붙여넣으면 바로 학생들이 나타나요'),
+        el('button', { type: 'button', onclick: none ? openRoster : () => bar.querySelector('.stu-chip').click() }, none ? '📥 명부 붙여넣기' : '전체 보기')
+      ), W / 2, G.midY + GAP / 2));
+    }
+    layer.replaceChildren(...kids);
+  }
+
+  // ---------- 6. 매 프레임 ----------
+  let drawnKey = '';
+  function tick(now, drawables) {
+    const on = inZone();
+    if (!layer) {
+      if (!on) return;
+      layer = el('div', { id: 'pfStuLayer' });
+      $('overlay').append(layer);
+      buildBar();
+      renderBar();
+      loadSprites();
+    }
+    if (layer.hidden === on) { layer.hidden = !on; bar.hidden = !on; measuredAt = 0; }
+    if (!on) return;
+    measure(now);
+    const key = [SCALE, topY, ver, bgReady() ? BG.src : ''].join('|');
+    if (key !== drawnKey) { drawnKey = key; layout(); }
+    ctx.drawImage(ground, 0, 0, W, H);
+    for (const p of G.spots) drawables.push({ y: p.y, f: () => {
+      const t = now + p.seed, k = p.size / ART_BODY, breath = 1 + Math.sin(t / 560) * .014;
+      ctx.fillStyle = 'rgba(70,45,25,.2)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.size * .22, p.size * .05, 0, 0, 7); ctx.fill();
+      const im = SPRITES[p.art];
+      if (!im) return;   // 그림이 아직 안 왔어도 이름표와 배지는 그대로 쓸 수 있다
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(im, p.x - ART_SIZE * k / 2, p.y - ART_FOOT * k * breath, ART_SIZE * k, ART_SIZE * k * breath);
+    } });
+  }
+
+  function nearest(x, y) {
+    let best = null;
+    for (const p of G ? G.spots : []) {
+      const dist = Math.hypot(p.x - x, p.y - y);
+      if (dist <= 20 && (!best || dist < best.dist)) best = { id: p.s.key, name: p.s.name, student: true, x: p.x, y: p.y, dist };
+    }
+    return best;
+  }
+
+  // ---------- 7. 팝업 ----------
+  function dialog(...kids) {
+    let dlg = $('pfStudentDlg');
+    if (!dlg) {
+      dlg = el('div', { id: 'pfStudentDlg', onclick: e => { if (e.target === dlg) close(); } });
+      document.body.append(dlg);
+    }
+    const box = el('div', { class: 'stu-pop', role: 'dialog', 'aria-modal': 'true', tabIndex: -1 }, el('button', { type: 'button', class: 'stu-x', 'aria-label': '닫기', onclick: close }, '×'), ...kids);
+    dlg.replaceChildren(box);
+    dlg.style.display = 'flex';
+    box.focus();
+    return box;
+  }
+  function close() {
+    const dlg = $('pfStudentDlg');
+    if (!dlg || dlg.style.display === 'none' || !dlg.style.display) return false;
+    dlg.style.display = 'none';
+    dlg.replaceChildren();
+    return true;
+  }
+
+  async function goMypage(s) {
+    // 마이페이지에는 학생별 바로가기 주소가 없어, 이름을 복사해 두고 선생님 화면을 연다 (이름은 주소에 넣지 않는다)
+    const copied = navigator.clipboard ? navigator.clipboard.writeText(s.name).then(() => true, () => false) : Promise.resolve(false);
+    window.open(MYPAGE, '_blank', 'noopener');
+    say(await copied ? `📋 '${s.name}' 이름을 복사했어요. 선생님 화면에서 학생을 찾아 대리 접속해 주세요` : '선생님 화면에서 학생을 찾아 대리 접속해 주세요');
+  }
+
+  function open(key, showMemo) {
+    const s = data.students.find(x => x.key === key);
+    if (!s) return;
+    const g = D.genderOf(s);
+    const face = el('img', { src: artUrl(artOf(s)), alt: '', class: 'stu-face' });
+    const WAIT = '연동 전';
+    const num = (v, unit, zero) => (v === null ? WAIT : v > 0 ? v + unit : zero);
+    const row = (k, v, red) => el('div', { class: 'stu-row' + (v === WAIT ? ' wait' : red ? ' red' : '') }, el('span', {}, k), el('b', {}, v));
+    const memo = el('div', { class: 'stu-memo', hidden: !showMemo },
+      el('b', {}, '💬 상태 메모'),
+      el('p', {}, [s.requests > 0 && `수정요청 ${s.requests}건이 있어요.`, s.att && s.att.memo && `출결 메모: ${s.att.memo}`, s.memo].filter(Boolean).join('\n') || '등록된 메모가 없어요.'));
+    dialog(
+      el('div', { class: 'stu-head' }, face, el('div', {},
+        el('h3', {}, s.name),
+        el('p', {}, s.grade),
+        ...s.classes.map(c => el('p', {}, c.label + (c.teacher ? ` · ${c.teacher} 선생님` : ''))),
+        el('small', {}, `${g.gender === 'm' ? '👦 남학생' : '👧 여학생'} 아바타 · ${g.source === 'manual' ? '직접 바꿈' : g.source === 'name' ? '이름으로 추정' : '추정 (확인 필요)'}`)
+      )),
+      el('div', { class: 'stu-rows' },
+        row('오늘 출결', s.att && s.att.status ? s.att.status : s.attLinked ? (D.isToday(s) ? '기록 전' : '오늘 수업 없음') : WAIT, D.isAbsent(s)),
+        row('OMR 미제출', num(s.missingOmr, '건', '없음'), s.missingOmr > 0),
+        row('숙제 미제출', num(s.missingHw, '건', '없음'), s.missingHw > 0),
+        row('🎁 룰렛 지급대기', num(s.reward, '건', '없음')),
+        row('🔥 연속 스트릭', num(s.streak, '일', '0일')),
+        row('🌱 등록일', s.enrolled ? s.enrolled + (s.isNew ? ' (신규)' : '') : s.isNew ? '신규' : WAIT)
+      ),
+      memo,
+      el('div', { class: 'stu-acts' },
+        el('button', { type: 'button', class: 'go', onclick: () => goMypage(s) }, '🏠 마이페이지 대리 접속'),
+        el('button', { type: 'button', onclick: () => {
+          const r = D.toggleGender(s);
+          touch();
+          open(key, !memo.hidden);
+          say(r.saved ? `${r.gender === 'm' ? '👦 남학생' : '👧 여학생'}으로 바꿔 저장했어요` : '브라우저 저장 공간이 부족해 바꾸지 못했어요');
+        } }, '👦↔👧 성별 전환'),
+        el('button', { type: 'button', onclick: () => { memo.hidden = !memo.hidden; } }, '💬 상태 메모 확인')
+      )
+    );
+  }
+
+  function openRoster() {
+    const ta = el('textarea', { rows: 6, placeholder: '요일\t시간\t이름\t구분\t학년 …', 'aria-label': '복사한 명부' });
+    const note = el('p', { class: 'stu-err', role: 'alert' });
+    const INFO = {
+      live: '빌리지 서버에서 학생 자료를 실시간으로 받고 있어요. 붙여넣은 명부는 쓰지 않아요.',
+      demo: '지금은 가상의 학생으로 만든 체험 자료예요.',
+      local: `이 기기에 저장한 명부를 쓰고 있어요 (${new Date(data.at || 0).toLocaleDateString('ko-KR')} 저장).`,
+      none: '빌리지 서버가 아직 학생 자료를 보내지 않아요. 연결되기 전까지 명부를 붙여넣어 쓸 수 있어요.'
+    };
+    dialog(
+      el('h3', {}, '📥 학생 명부 연결'),
+      el('p', {}, INFO[data.source]),
+      el('p', {}, "본부 & 학생명부 시트의 '공유명부_실시간연동' 탭에서 제목 줄까지 전체를 복사해 붙여넣어 주세요."),
+      ta,
+      el('small', {}, '이 브라우저에만 저장돼요. 연락처와 학교 이름은 저장하지 않아요. 공용 PC에서는 쓰고 나서 지워 주세요.'),
+      note,
+      el('div', { class: 'stu-acts' },
+        el('button', { type: 'button', class: 'go', onclick: () => {
+          try { const n = D.saveRoster(ta.value); reload(); close(); say(`🎓 학생 ${n}명을 불러왔어요`); } catch (e) { note.textContent = e.message; }
+        } }, '명부 저장'),
+        el('button', { type: 'button', onclick: () => { D.clearRoster(); reload(); close(); say('이 기기의 명부를 지웠어요'); } }, '저장한 명부 지우기')
+      )
+    );
+  }
+
+  window.addEventListener('pf-state', reload);
+  window.addEventListener('pf-zone-change', () => { close(); if (inZone()) reload(); });
+
+  return { tick, nearest, open, close };
+})();

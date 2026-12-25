@@ -368,8 +368,14 @@
         id: 'pfZoneBtn',
         class: 'pft-btn pft-zone-btn' + (window.PF_ZONE && window.PF_ZONE.current === 'home' ? ' in-home' : ''),
         title: '마을 오른쪽 길로 걸어가도 내 집(개인일상 하우스)으로 넘어갈 수 있어요',
-        onclick: () => { if (window.PF_ZONE) window.PF_ZONE.toggle(); renderTopBar(); }
-      }, window.PF_ZONE && window.PF_ZONE.current === 'home' ? '🌳 마을로' : '🏡 내 집')
+        onclick: () => { if (window.PF_ZONE) window.PF_ZONE.set(window.PF_ZONE.current === 'home' ? 'village' : 'home'); renderTopBar(); }
+      }, window.PF_ZONE && window.PF_ZONE.current === 'home' ? '🌳 마을로' : '🏡 내 집'),
+      el('button', {
+        id: 'pfStudentZoneBtn',
+        class: 'pft-btn pft-zone-btn' + (window.PF_ZONE && window.PF_ZONE.current === 'students' ? ' in-home' : ''),
+        title: '분수대 위쪽(북쪽) 돌길로 걸어가도 학생 마을로 넘어갈 수 있어요',
+        onclick: () => { if (window.PF_ZONE) window.PF_ZONE.set(window.PF_ZONE.current === 'students' ? 'village' : 'students'); renderTopBar(); }
+      }, window.PF_ZONE && window.PF_ZONE.current === 'students' ? '🌳 마을로' : '🎓 학생 마을')
     );
 
     // 우측: 1초 바로가기 바
@@ -1521,6 +1527,7 @@
     const act = b.dataset.pf;
     if (act === 'close') closeModal();
     else if (act === 'refresh') doRefresh();
+    else if (act === 'students') { const h = $('hud'); if (h) h.classList.remove('open'); if (window.PF_ZONE) window.PF_ZONE.set('students'); }
     else if (act === 'sheet') { const h = $('hud'); if (h) h.classList.remove('open'); openSheetLink(); }
     else if (act === 'teacher') { const h = $('hud'); if (h) h.classList.remove('open'); if (window.TEACHER) window.TEACHER.openAvatarPicker(); }
     else {

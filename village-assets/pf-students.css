@@ -1,0 +1,65 @@
+/* PF 학생 마을 — --u 는 세계 좌표 1칸의 화면 픽셀 (지도 크기에 맞춰 글자도 함께 커진다) */
+.pf-portal-sign.to-students { background: linear-gradient(180deg, #eef3ff, #c3d3f8); border-color: #4a5f99; color: #24376b; box-shadow: 0 3px 0 #33447a, 0 0 12px rgba(170, 195, 255, .8); }
+
+#pfStuBar { position: fixed; left: 0; right: 0; z-index: 64; display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: rgba(236, 243, 255, .96); border-bottom: 2px solid #4a5f99; }
+#pfStuBar[hidden], #pfStuLayer[hidden] { display: none; }
+#pfStuBar input, #pfStuBar select, .stu-chip, .stu-src { height: 30px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 12.5px; padding: 0 9px; white-space: nowrap; flex: none; }
+#pfStuBar input { width: 130px; }
+.stu-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; flex: 1; min-width: 0; }
+.stu-chip, .stu-src { cursor: pointer; }
+.stu-chip b { margin-left: 5px; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .75; }
+.stu-chip:hover, .stu-src:hover { background: #ffe9a8; }
+.stu-chip.on { background: #ffcf5a; font-weight: bold; }
+.stu-chip.off { border-style: dashed; background: #f4efe6; color: #75655a; }
+.stu-src { margin-left: auto; background: #e6f5df; }
+.stu-src.none { background: #ffe3df; border-color: var(--alert); font-weight: bold; }
+
+#pfStuLayer { position: absolute; inset: 0; pointer-events: none; }
+#pfStuLayer > * { position: absolute; }
+.stu-tier, .stu-sign { transform: translate(-50%, -50%); white-space: nowrap; font-weight: bold; }
+.stu-tier { font-size: max(10px, calc(var(--u) * 4.6)); color: #6b4a2c; }
+.stu-sign { display: flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 8px; border: 1.5px solid #7a5233; background: #fff8ea; color: #4a2f1c; font-size: max(10px, calc(var(--u) * 4.6)); line-height: 1.5; pointer-events: auto; z-index: 400; }
+.stu-sign small { font-size: .85em; font-variant-numeric: tabular-nums; }
+.stu-sign button { border: 0; border-radius: 5px; background: #ffcf5a; color: inherit; font: inherit; font-size: .85em; padding: 0 6px; cursor: pointer; }
+.stu-sign button:disabled { opacity: .35; cursor: default; }
+.stu-class { padding: 0 5px; border-radius: 5px; background: rgba(90, 60, 35, .82); color: #fff6df; font-size: max(9px, calc(var(--u) * 3.5)); line-height: 1.45; white-space: nowrap; z-index: 1; }
+.stu { transform: translateX(-50%); padding: 0; border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; pointer-events: auto; }
+.stu-name { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 0 5px; border-radius: 6px; background: rgba(255, 253, 246, .93); border: 1px solid #b89367; font-size: max(9.5px, calc(var(--u) * 4)); font-weight: bold; line-height: 1.35; white-space: nowrap; }
+.stu-badge { position: absolute; left: 50%; top: calc(var(--u) * -1.5); transform: translateX(-50%); padding: 0 4px; border-radius: 8px; background: #fffef8; border: 1.5px solid #b89367; font-size: max(9px, calc(var(--u) * 3.5)); line-height: 1.4; white-space: nowrap; }
+.stu-badge.red { background: #ffe6e1; border-color: var(--alert); color: #9a1f14; font-weight: bold; }
+.stu:hover .stu-name, .stu:focus-visible .stu-name { background: #ffd35a; }
+.stu:focus-visible { outline: 2px solid #4a5f99; border-radius: 8px; }
+.stu-empty { transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: 86vw; padding: 16px 22px; border: 3px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 4px 0 var(--line); text-align: center; font-size: 13.5px; pointer-events: auto; z-index: 500; }
+.stu-empty b { font-size: 16px; }
+
+#pfStudentDlg { display: none; position: fixed; inset: 0; z-index: 9060; align-items: center; justify-content: center; padding: 14px; background: rgba(20, 14, 30, .45); }
+.stu-pop { position: relative; width: min(410px, 95vw); max-height: 92vh; overflow: auto; padding: 16px; border: 3px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: 0 6px 0 var(--line); font-size: 13.5px; outline: none; }
+.stu-pop h3 { margin: 0 30px 4px 0; font-size: 19px; }
+.stu-pop p { margin: 2px 0; line-height: 1.5; }
+.stu-pop small { font-size: 12px; color: #705039; }
+.stu-x { position: absolute; right: 8px; top: 6px; width: 34px; height: 34px; border: 0; background: none; font-size: 24px; color: var(--ink); cursor: pointer; }
+.stu-head { display: flex; align-items: center; gap: 14px; }
+.stu-face { width: 104px; flex: none; border-radius: 12px; background: #e3efd6; }
+.stu-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0; }
+.stu-row { display: flex; flex-direction: column; padding: 6px 9px; border: 1.5px solid #e2cfa9; border-radius: 9px; background: #fffdf6; }
+.stu-row span { font-size: 11.5px; color: #705039; }
+.stu-row.red { border-color: var(--alert); background: #ffe9e5; }
+.stu-row.red b { color: #9a1f14; }
+.stu-row.wait b { font-weight: normal; color: #83715f; }
+.stu-memo { margin: 0 0 12px; padding: 8px 11px; border: 1.5px dashed var(--line); border-radius: 9px; background: #fff6dc; }
+.stu-memo[hidden] { display: none; }
+.stu-memo p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.stu-acts { display: flex; flex-wrap: wrap; gap: 7px; }
+.stu-acts button, .stu-empty button { flex: 1 1 auto; padding: 8px 12px; border: 2px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.stu-acts .go, .stu-empty button { background: #ffcf5a; font-weight: bold; }
+.stu-acts .go { flex-basis: 100%; }
+.stu-acts button:hover { background: #ffe9a8; }
+.stu-pop textarea { width: 100%; margin: 8px 0 4px; padding: 8px; border: 2px solid var(--line); border-radius: 9px; font: inherit; font-size: 12.5px; resize: vertical; }
+.stu-err { color: #b3261e; min-height: 1.4em; }
+
+@media (max-width: 760px) {
+  #pfStuBar { padding: 4px 6px; }
+  #pfStuBar input { width: 104px; }
+  .stu-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .stu-src { margin-left: 0; }
+}

@@ -311,13 +311,14 @@ function frame(now){
   const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;
   ctx.setTransform(R,0,0,R,0,0);
   const inHome=!!(window.PF_ZONE&&window.PF_ZONE.current==='home');
+  const inVillage=!window.PF_ZONE||window.PF_ZONE.current==='village';   // 고양이·우체통·분수는 본 마을에만
   const bgImg=inHome&&HOME_BG.complete&&HOME_BG.naturalWidth>0?HOME_BG:BG;
   const art=bgImg.complete&&bgImg.naturalWidth>0;
   if(art){ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bgImg,0,0,W,H)}else ctx.drawImage(ground,0,0);
   const drawables=[];
-  if(!art&&!inHome){for(const tr of TREES)drawables.push({y:tr.y,f:()=>drawTree(tr.x,tr.y)});
+  if(!art&&inVillage){for(const tr of TREES)drawables.push({y:tr.y,f:()=>drawTree(tr.x,tr.y)});
     drawables.push({y:FOUNT.y+12,f:()=>drawFountain(now)});}
-  if(mailbox.enabled&&!inHome)drawables.push({y:POST.y,f:()=>drawPost(now)});
+  if(mailbox.enabled&&inVillage)drawables.push({y:POST.y,f:()=>drawPost(now)});
   for(const p of people.values()){
     if(window.PF_ZONE&&!window.PF_ZONE.isVisible(p.agent.id))continue;
     if(inHome&&p.agent.id==='daily'&&!p.dragging){
@@ -338,10 +339,11 @@ function frame(now){
       if(asleep(p.agent,st)){const k=(now/700)%1;ctx.fillStyle=`rgba(255,255,255,${1-k})`;ctx.font='7px monospace';ctx.fillText('z',p.x+6,p.y-24-k*8)}
     }});
   }
-  if(window.PET&&!inHome)PET.tick(dt,now,drawables);     // 마을 고양이 호두 (pet.js)
+  if(window.STUDENTS)STUDENTS.tick(now,drawables);   // 북쪽 학생 마을 (pf-students.js)
+  if(window.PET&&inVillage)PET.tick(dt,now,drawables);     // 마을 고양이 호두 (pet.js)
   if(window.TEACHER)TEACHER.tick(dt,now,drawables); // 선생님 이동형 아바타 (pf-teacher.js)
   drawables.sort((a,b)=>a.y-b.y).forEach(d=>d.f());
-  if(window.PET&&!inHome)PET.over(now);
+  if(window.PET&&inVillage)PET.over(now);
   if(window.TEACHER)TEACHER.over(now);
   {const lm=effectiveLight();
    if(lm==='night'){ctx.fillStyle='rgba(30,20,70,.36)';ctx.fillRect(0,0,W,H)}
@@ -709,7 +711,7 @@ function startDrag(e,id){
 cv.addEventListener('mousedown',e=>{
   e.preventDefault();   // 빈 곳을 끌어도 글자 선택이 시작되지 않게
   const w=worldXY(e);
-  if(mailbox.enabled&&Math.abs(w.x-POST.x)<11&&w.y>POST.y-36&&w.y<POST.y+3){openMailbox();return}
+  if(mailbox.enabled&&(!window.PF_ZONE||window.PF_ZONE.current==='village')&&Math.abs(w.x-POST.x)<11&&w.y>POST.y-36&&w.y<POST.y+3){openMailbox();return}
   const id=pickAt(e);if(id){startDrag(e,id);return}
   // 주민이 아닌 빈 마을을 누르면 열려 있던 창들을 닫는다
   closePanel();closeOutside();document.getElementById('hud').classList.remove('open');hideMenu();

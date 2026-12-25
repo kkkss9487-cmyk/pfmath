@@ -76,7 +76,8 @@
     bubEl: null,
     promptEl: null,
     hintEl: null,
-    portalEl: null
+    portalEl: null,
+    northEl: null
   };
 
   // 키보드 입력 상태
@@ -99,7 +100,7 @@
       const node = document.getElementById(id);
       if (node && node.classList.contains('open')) return true;
     }
-    const visChecks = ['pfTalkDlg', 'pfTeacherDlg', 'confirm', 'ilchon', 'mailbox', 'csbox'];
+    const visChecks = ['pfTalkDlg', 'pfTeacherDlg', 'pfStudentDlg', 'confirm', 'ilchon', 'mailbox', 'csbox'];
     for (const id of visChecks) {
       const node = document.getElementById(id);
       if (node && node.style.display && node.style.display !== 'none') return true;
@@ -113,6 +114,7 @@
     if (e.key === 'Escape') {
       const td = document.getElementById('pfTeacherDlg');
       if (td && td.style.display !== 'none') { td.style.display = 'none'; return; }
+      if (window.STUDENTS && window.STUDENTS.close()) return;
       if (window.PF_UI && typeof window.PF_UI.closeTalk === 'function') window.PF_UI.closeTalk();
       return;
     }
@@ -138,11 +140,7 @@
       keysDown.clear();
       if (T.state === 'manual') T.state = 'idle';
       T.flip = T.nearRoom.x < T.x;
-      if (window.PF_UI && typeof window.PF_UI.openTalk === 'function') {
-        window.PF_UI.openTalk(T.nearRoom.id);
-      } else if (typeof openPanel === 'function') {
-        openPanel(T.nearRoom.id);
-      }
+      talkToNear();
     }
   });
 
@@ -154,6 +152,17 @@
   function clearKeys() { keysDown.clear(); }
   window.addEventListener('blur', clearKeys);
   document.addEventListener('visibilitychange', clearKeys);
+
+  const zone = () => (window.PF_ZONE ? window.PF_ZONE.current : 'village');
+
+  // 가까운 상대에게 말 걸기: 학생이면 관리 팝업, 방이면 대화창
+  function talkToNear() {
+    const near = T.nearRoom;
+    if (!near) return;
+    if (near.student) window.STUDENTS.open(near.id);
+    else if (window.PF_UI && typeof window.PF_UI.openTalk === 'function') window.PF_UI.openTalk(near.id);
+    else if (typeof openPanel === 'function') openPanel(near.id);
+  }
 
   function getPeopleMap() {
     return typeof people !== 'undefined' ? people : null;
@@ -202,9 +211,7 @@
       pr.style.display = 'none';
       pr.onclick = e => {
         e.stopPropagation();
-        if (T.nearRoom && window.PF_UI && typeof window.PF_UI.openTalk === 'function') {
-          window.PF_UI.openTalk(T.nearRoom.id);
-        }
+        talkToNear();
       };
       ov.appendChild(pr);
       T.promptEl = pr;
@@ -229,6 +236,19 @@
       ov.appendChild(po);
       T.portalEl = po;
     }
+    if (!T.northEl) {
+      const no = document.createElement('button');
+      no.type = 'button';
+      no.id = 'pfNorthBtn';
+      no.className = 'pf-portal-sign to-students';
+      no.textContent = '🎓 학생 마을로 ↑';
+      no.onclick = e => {
+        e.stopPropagation();
+        if (window.PF_ZONE) window.PF_ZONE.set('students');
+      };
+      ov.appendChild(no);
+      T.northEl = no;
+    }
   }
 
   function targetCoords(roomId) {
@@ -241,6 +261,7 @@
   }
 
   function findNearestRoom() {
+    if (zone() === 'students') return window.STUDENTS ? window.STUDENTS.nearest(T.x, T.y) : null;
     const rooms = (window.PF && window.PF.ROOMS) || [];
     let best = null;
     for (const r of rooms) {
@@ -265,10 +286,12 @@
       const y = Math.max(88, Math.min(280, ny));
       return { x, y };
     }
+    if (zone() === 'students') return { x: Math.max(14, Math.min(CFG.W - 14, nx)), y: Math.max(44, Math.min(CFG.H - 4, ny)) };
     let x = Math.max(16, Math.min(CFG.W - 14, nx));
     let y = Math.max(28, Math.min(CFG.H - 10, ny));
     for (const ob of OBSTACLES) {
-      const dx = x - ob.x;
+      // 정면으로 부딪히면 제자리에 걸리므로 옆으로 살짝 밀어 돌아가게 한다 (분수대 → 북쪽 길)
+      const dx = Math.abs(x - ob.x) < 4 ? (x < ob.x ? -4 : 4) : x - ob.x;
       const dy = y - ob.y;
       const d = Math.hypot(dx, dy);
       if (d > 0.001 && d < ob.r) {
@@ -297,6 +320,14 @@
     if (z === 'home') {
       T.x = p.homeToVillage.enterX;
       T.y = p.homeToVillage.enterY;
+      T.flip = false;
+    } else if (z === 'students') {
+      T.x = p.studentsToVillage.enterX;
+      T.y = p.studentsToVillage.enterY;
+      T.flip = false;
+    } else if (e.detail.prev === 'students') {
+      T.x = p.villageToStudents.returnX;
+      T.y = p.villageToStudents.returnY;
       T.flip = false;
     } else {
       T.x = p.villageToHome.returnX;
@@ -339,7 +370,7 @@
     T.targetId = '';
     T.bubbleText = '';
     const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
-    T.waypoints = inHome ? [{ x: 252, y: 170 }] : CFG.buildStonePath({ x: T.x, y: T.y }, HOME);
+    T.waypoints = inHome ? [{ x: 252, y: 170 }] : zone() === 'students' ? [{ x: 274, y: 288 }] : CFG.buildStonePath({ x: T.x, y: T.y }, HOME);
     T.state = 'walking_back';
   }
 
@@ -527,7 +558,7 @@
 
     if (T.promptEl) {
       if (T.nearRoom && !isUiBlocked() && T.state !== 'walking_to' && T.state !== 'delivering') {
-        T.promptEl.textContent = `💬 [Space] ${T.nearRoom.building}에게 말 걸기`;
+        T.promptEl.textContent = T.nearRoom.student ? `🎓 [Space] ${T.nearRoom.name} 관리` : `💬 [Space] ${T.nearRoom.building}에게 말 걸기`;
         T.promptEl.style.display = 'block';
         T.promptEl.style.left = (T.nearRoom.x * SCALE) + 'px';
         T.promptEl.style.top = (T.nearRoom.y * SCALE - 44 * SCALE) + 'px';
@@ -541,7 +572,9 @@
       const inHome = !!(window.PF_ZONE && window.PF_ZONE.current === 'home');
       T.hintEl.textContent = inHome
         ? '🏡 내 집 (개인일상 하우스) · ← 왼쪽 문으로 마을 복귀 · Space 말 걸기'
-        : '⌨️ 방향키 / WASD 이동 · Space 말 걸기 · → 오른쪽 길로 내 집 가기';
+        : zone() === 'students'
+          ? '🎓 학생 마을 · 방향키 이동 · Space 학생 관리 · ↓ 아래 길로 마을 복귀'
+          : '⌨️ 방향키 / WASD 이동 · Space 말 걸기 · → 내 집 · ↑ 학생 마을';
       T.hintEl.classList.toggle('dim', T.hasMovedManually);
     }
 
@@ -556,6 +589,11 @@
         T.portalEl.className = 'pf-portal-sign to-village';
         T.portalEl.style.left = (portal.homeToVillage.signX * SCALE) + 'px';
         T.portalEl.style.top = (portal.homeToVillage.signY * SCALE) + 'px';
+      } else if (zone() === 'students') {
+        T.portalEl.textContent = '↓ 🌳 마을로';
+        T.portalEl.className = 'pf-portal-sign to-village';
+        T.portalEl.style.left = (portal.studentsToVillage.signX * SCALE) + 'px';
+        T.portalEl.style.top = (portal.studentsToVillage.signY * SCALE) + 'px';
       } else {
         T.portalEl.textContent = '🏡 내 집으로 →';
         T.portalEl.className = 'pf-portal-sign to-home';
@@ -563,6 +601,19 @@
         T.portalEl.style.top = (portal.villageToHome.signY * SCALE) + 'px';
       }
       T.portalEl.style.zIndex = '5040';
+    }
+
+    if (T.northEl) {
+      const n = CFG.PORTAL && CFG.PORTAL.villageToStudents;
+      T.northEl.style.display = n && zone() === 'village' ? '' : 'none';
+      if (n) {
+        // 상단 바가 두 줄로 접혀도 표지판이 가려지지 않게 그 아래로 내린다
+        const bar = document.getElementById('pfTopBar'), wrap = document.getElementById('wrap');
+        const minTop = bar && wrap ? bar.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 20 : 0;
+        T.northEl.style.left = (n.signX * SCALE) + 'px';
+        T.northEl.style.top = Math.max(n.signY * SCALE, minTop) + 'px';
+        T.northEl.style.zIndex = '5040';
+      }
     }
   }
 
@@ -592,6 +643,11 @@
             if (T.x >= p.triggerX && T.y >= p.yMin && T.y <= p.yMax && vx > 0) {
               window.PF_ZONE.set('home');
             }
+            const n = CFG.PORTAL.villageToStudents;
+            if (n && T.y <= n.triggerY && T.x >= n.xMin && T.x <= n.xMax && vy < 0) window.PF_ZONE.set('students');
+          } else if (window.PF_ZONE.current === 'students') {
+            const p = CFG.PORTAL.studentsToVillage;
+            if (T.y >= p.triggerY && T.x >= p.xMin && T.x <= p.xMax && vy > 0) window.PF_ZONE.set('village');
           } else {
             const p = CFG.PORTAL.homeToVillage;
             if (T.x <= p.triggerX && T.y >= p.yMin && T.y <= p.yMax && vx < 0) {
