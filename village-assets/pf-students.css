@@ -25,7 +25,8 @@
 .stu-class { padding: 0 5px; border-radius: 5px; background: rgba(90, 60, 35, .82); color: #fff6df; font-size: max(9px, calc(var(--u) * 3.5)); line-height: 1.45; white-space: nowrap; z-index: 1; }
 .stu { transform: translateX(-50%); padding: 0; border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; pointer-events: auto; }
 .stu-name { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 0 5px; border-radius: 6px; background: rgba(255, 253, 246, .93); border: 1px solid #b89367; font-size: max(9.5px, calc(var(--u) * 4)); font-weight: bold; line-height: 1.35; white-space: nowrap; }
-.stu-badge { position: absolute; left: 50%; top: calc(var(--u) * -1.5); transform: translateX(-50%); padding: 0 4px; border-radius: 8px; background: #fffef8; border: 1.5px solid #b89367; font-size: max(9px, calc(var(--u) * 3.5)); line-height: 1.4; white-space: nowrap; }
+/* 배지는 학생 한 칸을 넘지 않는다. 잘린 내용은 마우스를 올리거나 팝업에서 본다 */
+.stu-badge { position: absolute; left: 50%; top: calc(var(--u) * -1.5); transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100% - 2px); overflow: hidden; text-overflow: ellipsis; padding: 0 4px; border-radius: 8px; background: #fffef8; border: 1.5px solid #b89367; font-size: max(9px, calc(var(--u) * 3.5)); line-height: 1.4; white-space: nowrap; }
 .stu-badge.red { background: #ffe6e1; border-color: var(--alert); color: #9a1f14; font-weight: bold; }
 .stu:hover .stu-name, .stu:focus-visible .stu-name { background: #ffd35a; }
 .stu:focus-visible { outline: 2px solid #4a5f99; border-radius: 8px; }
