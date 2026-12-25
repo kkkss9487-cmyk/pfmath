@@ -28,26 +28,29 @@ window.STUDENTS = (function () {
     return n;
   }
 
-  // ---------- 1. SD 학생 캐릭터 (디자이너 방 제작 남 3종·여 3종, 512×512 투명 PNG) ----------
-  const ART_SIZE = 512, ART_FOOT = 478, ART_BODY = 436;   // 그림 한 변 · 발바닥 위치 · 머리끝~발바닥 키 (6종 공통)
+  // ---------- 1. SD 학생 캐릭터 (디자이너 방 제작 남 10종·여 10종, 512×512 투명 PNG) ----------
+  const ART_SIZE = 512, ART_FOOT = 478, ART_BODY = 436;   // 그림 한 변 · 발바닥 위치 · 머리끝~발바닥 키 (전 그림 공통)
   const artUrl = k => `village-assets/students/${k}.png`;
-  // 성별은 추정·직접 바꾼 값을 따르고, 3종 중 하나는 학생 고유 ID 로 고정한다
-  const artOf = s => `stu_${D.genderOf(s).gender === 'm' ? 'boy' : 'girl'}_${(hash32(s.key) >>> 3) % 3 + 1}`;
+  const ART_KINDS = 10;   // 성별마다 그림 수. 바꾸면 학생들의 캐릭터가 다시 나뉜다
+  // 성별은 추정·직접 바꾼 값을 따르고, 그중 하나는 학생 고유 ID 로 고정한다
+  const artOf = s => `stu_${D.genderOf(s).gender === 'm' ? 'boy' : 'girl'}_${(hash32(s.key) >>> 3) % ART_KINDS + 1}`;
 
   const SPRITES = {};
-  function loadSprites() {
-    for (const g of ['boy', 'girl']) for (let i = 1; i <= 3; i++) {
-      const im = new Image();
-      im.onload = () => {   // 작게 그려도 선이 거칠지 않게 절반 크기로 한 번 줄여 둔다
-        const cv = document.createElement('canvas');
-        cv.width = cv.height = ART_SIZE / 2;
-        const c = cv.getContext('2d');
-        c.imageSmoothingQuality = 'high';
-        c.drawImage(im, 0, 0, cv.width, cv.height);
-        SPRITES[`stu_${g}_${i}`] = cv;
-      };
-      im.src = artUrl(`stu_${g}_${i}`);
-    }
+  // 화면에 나오는 캐릭터만 그때 내려받는다. 아직 안 왔으면 null
+  function spriteOf(art) {
+    if (art in SPRITES) return SPRITES[art];
+    SPRITES[art] = null;
+    const im = new Image();
+    im.onload = () => {   // 작게 그려도 선이 거칠지 않게 절반 크기로 한 번 줄여 둔다
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = ART_SIZE / 2;
+      const c = cv.getContext('2d');
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(im, 0, 0, cv.width, cv.height);
+      SPRITES[art] = cv;
+    };
+    im.src = artUrl(art);
+    return null;
   }
 
   // ---------- 2. 자료·필터 ----------
@@ -145,29 +148,36 @@ window.STUDENTS = (function () {
   function layout() {
     const list = visible(), base = byTeacher();
     const countOf = (arr, g) => arr.filter(s => (g === OTHER ? !D.GRADES.includes(s.grade) : s.grade === g)).length;
-    const high = ['고1', '고2', '고3'].filter(g => countOf(base, g) > 0);
     const mid = ['중1', '중2', '중3', OTHER].filter(g => countOf(base, g) > 0);
+    const high = ['고1', '고2', '고3'].filter(g => countOf(base, g) > 0);
     const active = [];
-    if (high.length) active.push({ grades: high });
-    if (mid.length) active.push({ grades: mid });
-    if (!active.length) active.push({ grades: ['고1', '고2', '고3'] }, { grades: ['중1', '중2', '중3'] });
+    if (mid.length) active.push({ grades: mid, cnt: mid.reduce((a, g) => a + countOf(base, g), 0) });
+    if (high.length) active.push({ grades: high, cnt: high.reduce((a, g) => a + countOf(base, g), 0) });
+    if (!active.length) active.push({ grades: ['중1', '중2', '중3'], cnt: 0 }, { grades: ['고1', '고2', '고3'], cnt: 0 });
     const hasBoth = active.length === 2;
-    const tierH = hasBoth ? (BOTTOM - topY - GAP) / 2 : (BOTTOM - topY);
-    const maxRows = Math.max(1, Math.min(hasBoth ? 3 : 6, Math.floor((tierH - 10) / 34)));
-    const tiers = active.map((t, idx) => ({ y: topY + idx * (tierH + GAP), grades: t.grades }));
+    const usableH = BOTTOM - topY - (hasBoth ? GAP : 0);
+    let topRatio = 0.5;
+    if (hasBoth) {
+      if (active[1].cnt <= 12 && active[0].cnt >= 20) topRatio = 0.65;
+      else if (active[0].cnt <= 12 && active[1].cnt >= 20) topRatio = 0.35;
+    }
+    const tiers = hasBoth
+      ? [{ y: topY, h: usableH * topRatio, grades: active[0].grades }, { y: topY + usableH * topRatio + GAP, h: usableH * (1 - topRatio), grades: active[1].grades }]
+      : [{ y: topY, h: usableH, grades: active[0].grades }];
     const zones = [], spots = [];
-    let need = 1;
     for (const t of tiers) {
+      const maxRows = Math.max(1, Math.min(hasBoth ? 4 : 6, Math.floor((t.h - 10) / 34)));
       const avail = W - 24 - (t.grades.length - 1) * 5;
       const minW = Math.min(avail / t.grades.length, 3 * SMALL_W + 8);
       const extra = Math.max(0, avail - minW * t.grades.length);
       const weights = t.grades.map(g => Math.max(1, countOf(base, g) - 4));
       const wSum = weights.reduce((a, b) => a + b, 0) || 1;
-      let curX = 12;
+      let curX = 12, need = 1;
+      const tZones = [];
       t.grades.forEach((g, i) => {
         const zw = t.grades.length === 1 ? avail : minW + extra * (weights[i] / wSum);
         const cols = Math.max(3, Math.floor((zw - 6) / SMALL_W)), cell = (zw - 6) / cols;
-        const z = { grade: g, x: curX, y: t.y, w: zw, h: tierH };
+        const z = { grade: g, x: curX, y: t.y, w: zw, h: t.h };
         curX += zw + 5;
         const mine = list.filter(s => (g === OTHER ? !D.GRADES.includes(s.grade) : s.grade === g));
         z.total = mine.length;
@@ -184,23 +194,24 @@ window.STUDENTS = (function () {
           c.list.sort((a, b) => a.name.localeCompare(b.name, 'ko')).forEach((s, k) => cells.push({ s, label: k === 0 ? c : null, c }));
         }
         need = Math.max(need, Math.min(maxRows, Math.ceil(cells.length / cols)));
-        zones.push(Object.assign(z, { cells, cols, cell }));
+        tZones.push(Object.assign(z, { cells, cols, cell }));
       });
+      const rows = Math.min(maxRows, Math.max(1, need));
+      const rowH = Math.min(50, (t.h - 10) / rows), size = Math.min(34, rowH - 13);
+      for (const z of tZones) {
+        const per = z.cols * rows;
+        z.pages = Math.max(1, Math.ceil(z.cells.length / per));
+        z.page = Math.min(pages[z.grade] || 0, z.pages - 1);
+        z.cells.slice(z.page * per, (z.page + 1) * per).forEach((c, k) => {
+          if (!c) return;
+          const col = k % z.cols, row = Math.floor(k / z.cols);
+          spots.push({ s: c.s, art: artOf(c.s), x: z.x + 3 + (col + .5) * z.cell, y: z.y + 10 + (row + 1) * rowH - 6, cell: z.cell, size, tag: c.label || (k === 0 ? c.c : null), seed: hash32(c.s.key) % 4000 });
+        });
+        zones.push(z);
+      }
     }
-    // 학생이 적으면 줄 수를 줄이고 그만큼 크게 그린다
-    const rows = Math.min(maxRows, Math.max(2, need));
-    const rowH = Math.min(50, (tierH - 10) / rows), size = Math.min(34, rowH - 13);
-    for (const z of zones) {
-      const per = z.cols * rows;
-      z.pages = Math.max(1, Math.ceil(z.cells.length / per));
-      z.page = Math.min(pages[z.grade] || 0, z.pages - 1);
-      z.cells.slice(z.page * per, (z.page + 1) * per).forEach((c, k) => {
-        if (!c) return;
-        const col = k % z.cols, row = Math.floor(k / z.cols);
-        spots.push({ s: c.s, art: artOf(c.s), x: z.x + 3 + (col + .5) * z.cell, y: z.y + 10 + (row + 1) * rowH - 6, cell: z.cell, size, tag: c.label || (k === 0 ? c.c : null), seed: hash32(c.s.key) % 4000 });
-      });
-    }
-    G = { zones, spots, tierH, hasBoth, midY: hasBoth ? topY + tierH : topY + tierH / 2, size, shown: list.length };
+    const midY = hasBoth ? tiers[0].y + tiers[0].h : topY + usableH / 2;
+    G = { zones, spots, tierH: tiers[0].h, hasBoth, midY, size: 30, shown: list.length };
     drawGround();
     renderLayer();
   }
@@ -239,14 +250,19 @@ window.STUDENTS = (function () {
     if (s.reward > 0) b.push(['🎁', `룰렛 지급대기 ${s.reward}건`]);
     if (s.streak >= 2) b.push([`🔥${s.streak}`, `${s.streak}일 연속`]);
     if (s.isNew) b.push(['🌱', '신규 학생']);
-    if (s.requests > 0 || s.memo) b.push(['💬', s.requests > 0 ? `수정요청 ${s.requests}건` : '메모 있음']);
+    const memoTxt = (s.att && s.att.memo) || s.memo || '';
+    if (s.requests > 0) b.push([`💬요청${s.requests}`, `수정요청 ${s.requests}건`]);
+    else if (memoTxt) {
+      const shortM = memoTxt.replace(/\n/g, ' ').trim();
+      b.push(['💬' + (shortM.length > 6 ? shortM.slice(0, 6) + '…' : shortM), '메모: ' + shortM]);
+    }
     return b;
   }
   function renderLayer() {
     const put = (n, x, y) => { n.style.left = x * SCALE + 'px'; n.style.top = y * SCALE + 'px'; return n; };
     layer.style.setProperty('--u', SCALE + 'px');
     const kids = G.hasBoth ? [
-      put(el('div', { class: 'stu-tier' }, '▲ 고등부 · 중등부 ▼'), W / 2, G.midY + GAP / 2)
+      put(el('div', { class: 'stu-tier' }, '▲ 중등부 · 고등부 ▼'), W / 2, G.midY + GAP / 2)
     ] : [];
     for (const z of G.zones) {
       const turn = d => e => { e.stopPropagation(); pages[z.grade] = z.page + d; touch(); };
@@ -289,7 +305,6 @@ window.STUDENTS = (function () {
       $('overlay').append(layer);
       buildBar();
       renderBar();
-      loadSprites();
     }
     if (layer.hidden === on) { layer.hidden = !on; bar.hidden = !on; measuredAt = 0; }
     if (!on) return;
@@ -301,7 +316,7 @@ window.STUDENTS = (function () {
       const t = now + p.seed, k = p.size / ART_BODY, breath = 1 + Math.sin(t / 560) * .014;
       ctx.fillStyle = 'rgba(70,45,25,.2)';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, p.size * .22, p.size * .05, 0, 0, 7); ctx.fill();
-      const im = SPRITES[p.art];
+      const im = spriteOf(p.art);
       if (!im) return;   // 그림이 아직 안 왔어도 이름표와 배지는 그대로 쓸 수 있다
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(im, p.x - ART_SIZE * k / 2, p.y - ART_FOOT * k * breath, ART_SIZE * k, ART_SIZE * k * breath);
@@ -353,7 +368,7 @@ window.STUDENTS = (function () {
     const WAIT = '연동 전';
     const num = (v, unit, zero) => (v === null ? WAIT : v > 0 ? v + unit : zero);
     const row = (k, v, red) => el('div', { class: 'stu-row' + (v === WAIT ? ' wait' : red ? ' red' : '') }, el('span', {}, k), el('b', {}, v));
-    const memo = el('div', { class: 'stu-memo', hidden: !showMemo },
+    const memo = el('div', { class: 'stu-memo' },
       el('b', {}, '💬 상태 메모'),
       el('p', {}, [s.requests > 0 && `수정요청 ${s.requests}건이 있어요.`, s.att && s.att.memo && `출결 메모: ${s.att.memo}`, s.memo].filter(Boolean).join('\n') || '등록된 메모가 없어요.'));
     dialog(
@@ -377,10 +392,9 @@ window.STUDENTS = (function () {
         el('button', { type: 'button', onclick: () => {
           const r = D.toggleGender(s);
           touch();
-          open(key, !memo.hidden);
+          open(key);
           say(r.saved ? `${r.gender === 'm' ? '👦 남학생' : '👧 여학생'}으로 바꿔 저장했어요` : '브라우저 저장 공간이 부족해 바꾸지 못했어요');
-        } }, '👦↔👧 성별 전환'),
-        el('button', { type: 'button', onclick: () => { memo.hidden = !memo.hidden; } }, '💬 상태 메모 확인')
+        } }, '👦↔👧 성별 전환')
       )
     );
   }
