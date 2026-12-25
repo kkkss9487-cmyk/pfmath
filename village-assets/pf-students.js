@@ -52,8 +52,10 @@ window.STUDENTS = (function () {
 
   // ---------- 2. 자료·필터 ----------
   let data = { source: 'none', students: [] };
-  let teacher = '';
-  try { teacher = localStorage.getItem(TEACHER_KEY) || ''; } catch (e) {}
+  // 고른 선생님(wanted)은 그대로 기억하고, 실제 적용값(teacher)은 명부에 있을 때만 쓴다
+  const ALL_TEACHERS = '*';
+  let wanted = '김태성', teacher = '';   // 아직 고른 적이 없으면 김태성 선생님 학생부터
+  try { wanted = localStorage.getItem(TEACHER_KEY) || wanted; } catch (e) {}
   const F = { q: '', day: '', state: '' };
   const pages = {};
   let ver = 0;                        // 자료·필터가 바뀔 때마다 올려 배치를 다시 짠다
@@ -80,7 +82,7 @@ window.STUDENTS = (function () {
 
   function reload() {
     data = D.load();
-    if (teacher && !data.students.some(s => s.classes.some(c => c.teacher === teacher))) teacher = '';
+    teacher = data.students.some(s => s.classes.some(c => c.teacher === wanted)) ? wanted : '';
     touch();
     renderBar();
   }
@@ -116,7 +118,8 @@ window.STUDENTS = (function () {
     if (names.length > 1) {
       const sel = el('select', { 'aria-label': '담당 선생님', onchange: () => {
         teacher = sel.value;
-        try { localStorage.setItem(TEACHER_KEY, teacher); } catch (e) {}
+        wanted = teacher || ALL_TEACHERS;
+        try { localStorage.setItem(TEACHER_KEY, wanted); } catch (e) {}
         sel.blur(); resetPages(); touch(); renderBar();
       } }, el('option', { value: '' }, '모든 선생님'), ...names.map(n => el('option', { value: n }, n + ' 선생님')));
       sel.value = teacher;
