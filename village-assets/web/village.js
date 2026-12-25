@@ -1560,9 +1560,15 @@ async function pollArtOnce(){try{const j=await (await fetch('/api/art')).json();
 function loadSprite(key,ver){
   if(SPRITES[key]&&SPRITES[key]._ver===ver)return;
   const sp={_ver:ver,_key:key};
-  for(const n of ['portrait','idle','work','walkA','walkB','raise','sleep','cheer','oops','tea','phone','wave']){const im=new Image();im.src=`village-assets/web/art/${key}/${n}.png${ver?'?v='+ver:''}`;sp[n]=im}
+  // 서 있는 그림부터 받고, 나머지 자세는 첫 화면이 다 뜬 뒤에 받는다 (그 전에는 서 있는 그림으로 그린다)
+  const url=n=>`village-assets/web/art/${key}/${n}.png${ver?'?v='+ver:''}`;
+  for(const n of ['idle','portrait']){const im=new Image();im.src=url(n);sp[n]=im}
+  const rest=['work','walkA','walkB','raise','sleep','cheer','oops','tea','phone','wave'];
+  for(const n of rest)sp[n]=new Image();
+  afterFirstPaint(()=>{for(const n of rest)sp[n].src=url(n)});
   SPRITES[key]=sp;
 }
+function afterFirstPaint(fn){document.readyState==='complete'?setTimeout(fn,0):addEventListener('load',()=>setTimeout(fn,300),{once:true})}
 // 아직 id 를 모르는 세션은 이름으로도 짝짓는다
 const CAST_BY_TITLE=[];   // [[/세션 이름 정규식/, '그림 이름'], …] 로 이름만 보고 짝지을 수 있다
 function castKey(id){

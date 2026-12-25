@@ -62,6 +62,9 @@
 .pft-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); display: inline-block; }
 .pft-status.live .pft-dot { background: var(--work); box-shadow: 0 0 6px var(--work); }
 .pft-status.demo .pft-dot { background: #4a6fd8; }
+.pft-status.sync .pft-dot { background: #e0a100; animation: pftSync 1s ease-in-out infinite alternate; }
+@keyframes pftSync { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .pft-status.sync .pft-dot { animation: none; } }
 .pft-status.off .pft-dot { background: var(--alert); }
 .pft-ref { font-size: 11px; opacity: .8; }
 

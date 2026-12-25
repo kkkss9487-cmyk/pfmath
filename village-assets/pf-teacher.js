@@ -922,7 +922,7 @@
   let knownReqIds = null;
   window.addEventListener('pf-state', () => {
     const s = window.PF && window.PF.summary ? window.PF.summary() : null;
-    if (!s || !s.ready) return;
+    if (!s || !s.ready || window.PF.stale()) return;   // 저장본과 비교해 옛 요청에 출동하지 않게
     const ids = new Set(s.requests.map(r => r.reqId));
     if (knownReqIds && T.state === 'idle' && !T.hasMovedManually) {
       for (const q of s.requests) {

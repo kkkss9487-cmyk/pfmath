@@ -59,8 +59,16 @@ window.PF_STUDENT_DATA = (function () {
     const score = (LAST[given[given.length - 1]] || 0) + (given.length > 1 ? FIRST[given[0]] || 0 : 0);
     return { gender: score >= 0 ? 'm' : 'f', sure: !b && Math.abs(score) >= 1.5 };
   }
+  // 학생 수만큼 불리므로 저장값이 바뀐 때만 다시 푼다
+  let gRaw = null, gMap = {};
+  function savedGenders() {
+    let raw = '';
+    try { raw = localStorage.getItem(GENDER_KEY) || ''; } catch (e) {}
+    if (raw !== gRaw) { gRaw = raw; gMap = readJson(GENDER_KEY, {}); }
+    return gMap;
+  }
   function genderOf(s) {
-    const saved = readJson(GENDER_KEY, {})[s.key];
+    const saved = savedGenders()[s.key];
     if (saved === 'm' || saved === 'f') return { gender: saved, source: 'manual' };
     const g = guessGender(s.name);
     return { gender: g.gender, source: g.sure ? 'name' : 'unsure' };

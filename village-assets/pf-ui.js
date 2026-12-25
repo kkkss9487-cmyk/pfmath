@@ -314,6 +314,9 @@
     const alerts = sum.alerts.total;
     const ex = sum.exam;
     const connected = sum.ready && !PF.error();
+    const syncing = PF.syncing();
+    const sp = PF.speed();
+    const speedTip = sp.ms ? ` · 마지막 응답 ${(sp.ms / 1000).toFixed(1)}초${sp.cached === undefined ? '' : ` (서버 처리 ${(sp.serverMs / 1000).toFixed(2)}초${sp.cached ? ', 서버 저장본' : ''})`}` : '';
     const curLight = getLightMode();
 
     clear(bar);
@@ -323,12 +326,12 @@
       el('button', { class: 'pft-btn', title: '마을 메뉴', onclick: () => { const h = $('hud'); if (h) h.classList.toggle('open'); } }, '🏡 메뉴'),
       el('button', { class: 'pft-btn', title: '9개 방 + 강아지 부스 목록', onclick: () => { const o = $('org'); if (o) o.classList.toggle('open'); } }, '📋 방 목록'),
       el('button', {
-        class: 'pft-status ' + (PF.DEMO ? 'demo' : connected ? 'live' : 'off'),
-        title: PF.error() ? '연결 오류: ' + PF.error() : '클릭해 새로고침',
+        class: 'pft-status ' + (PF.DEMO ? 'demo' : syncing ? 'sync' : connected ? 'live' : 'off'),
+        title: syncing ? '최신 자료를 받는 중이에요' : PF.error() ? '연결 오류: ' + PF.error() : '클릭해 새로고침' + speedTip,
         onclick: () => doRefresh()
       },
         el('i', { class: 'pft-dot' }),
-        el('span', { text: PF.DEMO ? '체험모드' : connected ? `실시간 ${formatClock(PF.at())}` : '연결 필요' }),
+        el('span', { text: PF.DEMO ? '체험모드' : syncing ? '동기화 중…' : connected ? `실시간 ${formatClock(PF.dataAt())}` : PF.state() ? `이전 자료 ${formatClock(PF.dataAt())}` : '연결 필요' }),
         el('span', { class: 'pft-ref', text: '🔄' })
       ),
       el('button', {
@@ -1449,10 +1452,12 @@
     const from = PF.get('pfVillage.lastFrom') || 'mypage';
     const statusMsg = PF.DEMO
       ? '체험 화면(샘플 자료)으로 실행 중입니다.'
+      : PF.syncing()
+        ? '최신 자료를 받는 중…'
       : PF.error()
         ? '연결 안 됨: ' + PF.error()
         : PF.state()
-          ? '연결됨 · ' + formatClock(PF.at()) + ' 갱신'
+          ? '연결됨 · ' + formatClock(PF.dataAt()) + ' 갱신'
           : '연결하는 중…';
 
     const tokIn = el('input', { id: 'pfTok', type: 'password', autocomplete: 'off', placeholder: PF.token() ? '저장됨 — 바꿀 때만 입력' : '토큰을 붙여넣으세요' });
@@ -1549,6 +1554,8 @@
   window.renderUsage = function () {
     renderTopBar();
   };
+
+  window.addEventListener('pf-sync', renderTopBar);
 
   let asked = false;
   window.addEventListener('pf-state', () => {

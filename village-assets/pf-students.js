@@ -28,9 +28,9 @@ window.STUDENTS = (function () {
     return n;
   }
 
-  // ---------- 1. SD 학생 캐릭터 (디자이너 방 제작 남 10종·여 10종, 512×512 투명 PNG) ----------
+  // ---------- 1. SD 학생 캐릭터 (디자이너 방 제작 남 10종·여 10종. 원본 512 PNG → 마을은 256, 팝업은 512 WebP) ----------
   const ART_SIZE = 512, ART_FOOT = 478, ART_BODY = 436;   // 그림 한 변 · 발바닥 위치 · 머리끝~발바닥 키 (전 그림 공통)
-  const artUrl = k => `village-assets/students/${k}.png`;
+  const artUrl = (k, px) => `village-assets/students/${px || 256}/${k}.webp`;
   const ART_KINDS = 10;   // 성별마다 그림 수. 바꾸면 학생들의 캐릭터가 다시 나뉜다
   // 성별은 추정·직접 바꾼 값을 따르고, 그중 하나는 학생 고유 ID 로 고정한다
   const artOf = s => `stu_${D.genderOf(s).gender === 'm' ? 'boy' : 'girl'}_${(hash32(s.key) >>> 3) % ART_KINDS + 1}`;
@@ -41,17 +41,19 @@ window.STUDENTS = (function () {
     if (art in SPRITES) return SPRITES[art];
     SPRITES[art] = null;
     const im = new Image();
-    im.onload = () => {   // 작게 그려도 선이 거칠지 않게 절반 크기로 한 번 줄여 둔다
+    im.onload = () => {   // 매 프레임 그릴 때 다시 풀지 않게 캔버스에 담아 둔다
       const cv = document.createElement('canvas');
       cv.width = cv.height = ART_SIZE / 2;
-      const c = cv.getContext('2d');
-      c.imageSmoothingQuality = 'high';
-      c.drawImage(im, 0, 0, cv.width, cv.height);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
       SPRITES[art] = cv;
     };
+    im.onerror = () => { im.onerror = null; im.src = `village-assets/students/${art}.png`; };
+    im.decoding = 'async';
     im.src = artUrl(art);
     return null;
   }
+  // 20장(약 270KB)을 미리 받아 두면 학생 마을에 들어가거나 필터를 바꿀 때 빈자리가 보이지 않는다
+  for (let i = 1; i <= ART_KINDS; i++) for (const g of ['boy', 'girl']) spriteOf(`stu_${g}_${i}`);
 
   // ---------- 2. 자료·필터 ----------
   let data = { source: 'none', students: [] };
@@ -83,8 +85,12 @@ window.STUDENTS = (function () {
     return s.classes.find(c => (!teacher || c.teacher === teacher) && (!set || (c.days && [...c.days].every(d => set.includes(d))))) || s.classes[0];
   }
 
+  let lastSig = '';
   function reload() {
-    data = D.load();
+    const next = D.load(), sig = JSON.stringify(next);
+    if (sig === lastSig) { renderBar(); return; }   // 바뀐 것이 없으면 학생들을 다시 그리지 않는다
+    lastSig = sig;
+    data = next;
     teacher = data.students.some(s => s.classes.some(c => c.teacher === wanted)) ? wanted : '';
     touch();
     renderBar();
@@ -123,12 +129,13 @@ window.STUDENTS = (function () {
         teacher = sel.value;
         wanted = teacher || ALL_TEACHERS;
         try { localStorage.setItem(TEACHER_KEY, wanted); } catch (e) {}
-        sel.blur(); resetPages(); touch(); renderBar();
+        sel.blur(); resetPages(); touch(); renderBar(); warmHistory();
       } }, el('option', { value: '' }, '모든 선생님'), ...names.map(n => el('option', { value: n }, n + ' 선생님')));
       sel.value = teacher;
       kids.push(sel);
     }
     const SRC = { demo: '체험 자료', live: '실시간 연동', local: '이 기기 명부', none: '명부 연결 필요' };
+    if (data.source === 'live' && window.PF.stale()) SRC.live = window.PF.syncing() ? '동기화 중' : '이전 자료';
     kids.push(el('button', { type: 'button', class: 'stu-src ' + data.source, onclick: openRoster, title: '학생 명부 연결 상태' }, '📥 ' + SRC[data.source]));
     box.replaceChildren(...kids);
   }
@@ -355,18 +362,35 @@ window.STUDENTS = (function () {
     say(await copied ? `📋 '${s.name}' 이름을 복사했어요. 선생님 화면에서 학생을 찾아 대리 접속해 주세요` : '선생님 화면에서 학생을 찾아 대리 접속해 주세요');
   }
 
-  // 전화상담·이력은 팝업을 열 때만 학생별로 받아 1분 동안 다시 쓴다
+  // 전화상담·이력은 기기에 저장하지 않고 화면이 열려 있는 동안만 들고 있는다
   const HIST_MS = 60000, histBox = new Map();
+  const keepHistory = (key, got) => {
+    const box = { calls: got.calls || [], issues: got.issues || [] };
+    histBox.set(key, { at: Date.now(), data: box });
+    return box;
+  };
+  // 학생 마을에 들어오면 지금 보는 선생님 학생들의 이력을 한 번에 받아 둬서 팝업이 바로 채워진다
+  let warmTimer = 0;
+  const warmed = {};
+  function warmHistory() {
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(async () => {
+      const list = byTeacher().filter(s => s.id), who = teacher || ALL_TEACHERS;
+      if (!inZone() || data.source !== 'live' || window.PF.stale() || !list.length || Date.now() - (warmed[who] || 0) < 300000) return;
+      warmed[who] = Date.now();
+      const asked = Date.now();
+      try {
+        const r = await window.PF.ask({ action: 'student_history', studentIds: list.map(s => s.id) });
+        if (r.histories) for (const s of list) if (!(histBox.get(s.key) || { at: 0 }).at || histBox.get(s.key).at < asked) keepHistory(s.key, r.histories[s.id] || {});
+      } catch (e) { warmed[who] = 0; }   // 미리 받기는 실패해도 팝업을 열 때 다시 받는다
+    }, 500);
+  }
   async function historyOf(s) {
-    const hit = histBox.get(s.key);
-    if (hit && Date.now() - hit.at < HIST_MS) return hit.data;
     let got;
     if (data.source === 'demo') got = (window.PF.state().studentHistory || {})[s.id] || {};
     else if (data.source === 'live') got = await window.PF.ask({ action: 'student_history', studentId: s.id });
     else throw new Error('실시간 연동 중일 때 볼 수 있어요');
-    const box = { calls: got.calls || [], issues: got.issues || [] };
-    histBox.set(s.key, { at: Date.now(), data: box });
-    return box;
+    return keepHistory(s.key, got);
   }
   const ICON = { 전화상담: '📞', 반이동: '🔀', 신규등원: '🌱', 퇴원: '👋' };
   const dateLabel = d => (d ? d.slice(2).replace(/-/g, '.') : '날짜 없음') + (d > D.todayYmd() ? ' 예정' : '');
@@ -381,17 +405,22 @@ window.STUDENTS = (function () {
       h.text && el('p', {}, h.text));
   }
   async function showHistory(side, s) {
-    const run = side.run = {};
-    side.replaceChildren(el('p', { class: 'stu-none', role: 'status' }, '이력을 불러오는 중…'));
+    const run = side.run = {}, hit = histBox.get(s.key);
+    if (hit) fillHistory(side, hit.data);
+    else side.replaceChildren(el('p', { class: 'stu-none', role: 'status' }, '이력을 불러오는 중…'));
+    if (hit && Date.now() - hit.at < HIST_MS) return;
     let box;
     try { box = await historyOf(s); } catch (e) {
-      if (side.run !== run) return;
+      if (side.run !== run || hit) return;   // 이미 보여 준 이력이 있으면 그대로 둔다
       const old = /지원하지 않는/.test(e.message);
       side.replaceChildren(el('p', { class: 'stu-none', role: 'alert' }, old ? '서버가 새 버전으로 바뀌는 중이에요. 1분 뒤 다시 열어 주세요' : `이력을 불러오지 못했어요. ${e.message}`),
         data.source === 'live' && el('button', { type: 'button', class: 'stu-retry', onclick: () => showHistory(side, s) }, '다시 불러오기'));
       return;
     }
     if (side.run !== run) return;   // 기다리는 사이 반 이동 화면으로 바뀌었다
+    if (!hit || JSON.stringify(hit.data) !== JSON.stringify(box)) fillHistory(side, box);
+  }
+  function fillHistory(side, box) {
     const part = (title, list, none) => [el('h4', {}, title, el('small', {}, `${list.length}건`)),
       list.length ? el('ol', { class: 'stu-logs' }, ...list.map(logItem)) : el('p', { class: 'stu-none' }, none)];
     side.replaceChildren(
@@ -461,7 +490,7 @@ window.STUDENTS = (function () {
     const s = data.students.find(x => x.key === key);
     if (!s) return;
     const g = D.genderOf(s);
-    const face = el('img', { src: artUrl(artOf(s)), alt: '', class: 'stu-face' });
+    const face = el('img', { src: artUrl(artOf(s)), srcset: `${artUrl(artOf(s))} 256w, ${artUrl(artOf(s), 512)} 512w`, sizes: '140px', alt: '', class: 'stu-face' });
     const NONE = '—';   // 아직 자료가 없는 칸. 이유는 마우스를 올리면 나온다
     const num = (v, unit, zero) => (v === null ? NONE : v > 0 ? v + unit : zero);
     const row = (k, v, red, why) => el('div', { class: 'stu-row' + (v === NONE ? ' wait' : red ? ' red' : ''), title: v === NONE ? why || '아직 모아 둔 자료가 없어요' : '' }, el('span', {}, k), el('b', {}, v));
@@ -525,8 +554,9 @@ window.STUDENTS = (function () {
     );
   }
 
-  window.addEventListener('pf-state', reload);
-  window.addEventListener('pf-zone-change', () => { close(); if (inZone()) reload(); });
+  window.addEventListener('pf-state', () => { reload(); warmHistory(); });
+  window.addEventListener('pf-sync', renderBar);
+  window.addEventListener('pf-zone-change', () => { close(); if (inZone()) { reload(); warmHistory(); } });
 
   return { tick, nearest, open, close };
 })();

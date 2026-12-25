@@ -19,7 +19,10 @@
   }
 
   const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-  const put = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
+  const SNAP = 'pfV4.snapshot';            // 마지막으로 성공한 마을·학생 자료 (다음에 열 때 먼저 보여 준다)
+  const SNAP_MAX_MS = 7 * 86400000;
+  const dropSnap = () => { try { localStorage.removeItem(SNAP); } catch (e) {} };
+  const put = (k, v) => { if (k === 'pfVillage.token' && v !== get(k)) dropSnap(); try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} };
   const jget = k => { try { return JSON.parse(get(k)) || {}; } catch (e) { return {}; } };
   const jput = (k, v) => put(k, JSON.stringify(v));
   const edit = (k, fn) => { const o = jget(k); fn(o); jput(k, o); };
@@ -99,7 +102,8 @@
   };
 
   const realFetch = window.fetch.bind(window);
-  let state = null, at = 0, error = '', busy = null, seen = null;
+  let state = null, at = 0, okAt = 0, error = '', busy = null, seen = null;
+  let stale = false, manual = false, lastMs = 0;   // stale: 저장해 둔 자료를 보여 주는 중
   let cachedSummary = null, summaryVer = 0, stateVer = 0;
   const receipts = {}, fresh = {}, inFlight = new Set(), queuedStage8 = new Map();
 
@@ -338,9 +342,32 @@
     return cachedSummary;
   }
 
+  // 저장본은 같은 토큰·주소로 받은 것만 쓴다. 토큰 자체는 저장본에 넣지 않는다
+  const snapOwner = () => {
+    let h = 2166136261;
+    for (const c of token() + '|' + apiUrl()) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return (h >>> 0).toString(36);
+  };
+  function saveSnap() {
+    const box = { owner: snapOwner(), at: okAt, state };
+    const write = () => {
+      if (box.owner !== snapOwner() || !token()) return;   // 기다리는 사이 토큰을 바꾸거나 지웠다
+      try { localStorage.setItem(SNAP, JSON.stringify(box)); } catch (e) { dropSnap(); }
+    };
+    window.requestIdleCallback ? requestIdleCallback(write, { timeout: 2000 }) : setTimeout(write, 200);
+  }
+  function restoreSnap() {
+    const box = jget(SNAP);
+    if (!token() || !box.state || box.owner !== snapOwner() || !(Date.now() - box.at < SNAP_MAX_MS)) { dropSnap(); return; }
+    state = box.state; at = okAt = box.at; stale = true; stateVer++;
+  }
+
   function load(now) {
     if (busy) return now ? busy.then(() => load(true)) : busy;
+    manual = !!now;
     const run = async () => {
+      await null;   // 토큰이 없어 곧바로 실패해도 busy 가 먼저 채워진 뒤에 비워지게
+      const t0 = performance.now();
       try {
         if (!DEMO && !token()) throw new Error('토큰이 필요합니다');
         const u = DEMO
@@ -356,6 +383,10 @@
         if (seen) for (const q of reqs) if (!seen.has(q.reqId)) fresh[q.reqId] = Date.now();
         seen = new Set(reqs.map(q => q.reqId));
         state = { ...j, requests: reqs };
+        stale = false;
+        okAt = Date.now();
+        lastMs = Math.round(performance.now() - t0);
+        if (!DEMO) saveSnap();
         // 서버 현황 동기화 시 이미 완료·취소·사라진 8단계 로컬 예약 기록 자동 정리
         if (queuedStage8.size) {
           for (const [k, qId] of [...queuedStage8.entries()]) {
@@ -369,13 +400,19 @@
         stateVer++;
       } catch (e) {
         error = e.message || String(e);
+        // 토큰이 없거나 맞지 않으면 저장해 둔 학생 자료도 치운다
+        if (/unauthorized|토큰이 필요/.test(error)) { dropSnap(); state = null; stale = false; stateVer++; }
       }
       at = Date.now();
       busy = null;
       window.dispatchEvent(new Event('pf-state'));
     };
-    return busy = run();
+    busy = run();
+    if (syncing()) window.dispatchEvent(new Event('pf-sync'));
+    return busy;
   }
+  // 상단에 '동기화 중'을 보여 줄 때: 저장본을 보는 중이거나, 첫 연결이거나, 직접 새로고침했을 때 (1분마다 하는 조용한 갱신은 빼고)
+  const syncing = () => !!busy && !DEMO && (stale || !state || manual);
 
   async function post(payload) {
     if (DEMO) throw new Error('체험 화면에서는 시트를 수정할 수 없어요');
@@ -772,6 +809,14 @@
     isLockedRequest,
     state: () => state,
     error: () => error,
-    at: () => at
+    at: () => at,
+    syncing,
+    stale: () => stale,
+    dataAt: () => okAt,
+    speed: () => ({ ms: lastMs, ...((state && state.perf) || {}) })
   };
+
+  // 저장본으로 먼저 열고, 다른 스크립트를 읽는 동안 최신 자료를 미리 받아 둔다
+  if (!DEMO && token()) { restoreSnap(); load(); }
+  document.addEventListener('DOMContentLoaded', () => { if (state || error) window.dispatchEvent(new Event('pf-state')); });
 })();
